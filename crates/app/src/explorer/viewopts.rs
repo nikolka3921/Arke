@@ -31,7 +31,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::click_away;
 use crate::settings::{Density, Settings};
-use crate::theme;
+use crate::theme::{self, Floating as _};
 use crate::workspace::TooltipBelowExt as _;
 
 /// Wide enough for the five layouts' names side by side.
@@ -343,8 +343,7 @@ impl Explorer {
             .flex_col()
             .gap(theme::s_4())
             .rounded(theme::r_12())
-            .bg(theme::overlay())
-            .shadow(theme::elev_3())
+            .floating(theme::elev_3())
             .text_size(theme::fs_14())
             .text_color(theme::text())
             .child(section_label("vo-layout-title", t!("view.layout")))

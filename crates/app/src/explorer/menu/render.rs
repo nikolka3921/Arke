@@ -24,7 +24,7 @@ use crate::explorer::view::tag_marks::tag_mark;
 use crate::media::MenuIcon;
 use crate::settings::SettingsStore;
 use crate::shell::Access;
-use crate::theme::{self, UiFont as _};
+use crate::theme::{self, Floating as _, UiFont as _};
 
 /// A row's text with its access key underlined, when the underlines are shown. The CJK form
 /// writes the key after the text, as `(O)`, which is there whether underlined or not.
@@ -500,8 +500,7 @@ impl Explorer {
             .flex_col()
             .py(theme::s_4())
             .rounded(theme::r_12())
-            .bg(theme::overlay())
-            .shadow(theme::elev_menu())
+            .floating(theme::elev_menu())
             .ui_font()
             .text_size(theme::fs_14())
             .text_color(theme::text())

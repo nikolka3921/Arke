@@ -22,7 +22,7 @@ use super::{Job, PURGE_VERB, RecycleBin, RecycleEvent, Running};
 use crate::a11y::A11yExt as _;
 use crate::op_center::OpCenter;
 use crate::shell::{FileOp, ItemFailure, OpOutcome, OpProgress, RecycledItem, SettledOp};
-use crate::theme;
+use crate::theme::{self, Floating as _};
 
 /// Where the card stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -258,8 +258,7 @@ impl RecycleBin {
                 .px(theme::s_16())
                 .py(theme::s_12())
                 .rounded(theme::r_12())
-                .bg(theme::overlay())
-                .shadow(theme::elev_float())
+                .floating(theme::elev_float())
                 .flex()
                 .gap(theme::s_8())
                 .child(div().pt(theme::s_2()).child(uac_shield(theme::icon())))

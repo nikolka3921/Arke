@@ -23,7 +23,7 @@ use crate::assets::Icon;
 use crate::components::click_away;
 use crate::op_center::{JobState, OpCenter, TitleParts};
 use crate::shell::OpProgress;
-use crate::theme;
+use crate::theme::{self, Floating as _};
 use crate::workspace::TooltipBelowExt as _;
 
 /// As wide as the toasts, so a running job's status line fits beside its Cancel button.
@@ -435,8 +435,7 @@ fn panel(
         .flex()
         .flex_col()
         .rounded(theme::r_12())
-        .bg(theme::overlay())
-        .shadow(theme::elev_3())
+        .floating(theme::elev_3())
         .text_size(theme::fs_14())
         .text_color(theme::text())
         .child(header(any_running || paused, paused, any_finished, cx))

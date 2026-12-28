@@ -21,7 +21,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::click_away;
 use crate::motion::Leaving;
-use crate::theme;
+use crate::theme::{self, Floating as _};
 use crate::workspace::TooltipBelowExt as _;
 
 /// The Sort button's id, also in the row it is in (see `toolbar.rs`).
@@ -449,8 +449,7 @@ pub(crate) fn surface(
         .flex()
         .flex_col()
         .rounded(theme::r_12())
-        .bg(theme::overlay())
-        .shadow(theme::elev_3())
+        .floating(theme::elev_3())
         .text_size(theme::fs_14())
         .text_color(theme::text())
         .child(

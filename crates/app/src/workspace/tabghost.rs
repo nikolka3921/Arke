@@ -18,7 +18,7 @@ use gpui::{
 use super::Workspace;
 use super::sidebar::{Root, page_or_root};
 use crate::assets::Icon;
-use crate::theme::{self, UiFont as _};
+use crate::theme::{self, Floating as _, UiFont as _};
 
 /// The dragged tab beside the pointer, while it is outside the window.
 pub(crate) struct TabGhost {
@@ -220,8 +220,7 @@ fn ghost_chip(title: SharedString, icon: AnyElement, hint: SharedString) -> AnyE
         .py(theme::s_6())
         .px(theme::s_8())
         .rounded(theme::r_8())
-        .bg(theme::overlay())
-        .shadow(theme::elev_float())
+        .floating(theme::elev_float())
         .ui_font()
         .child(
             div()

@@ -1626,10 +1626,14 @@ impl Sidebar {
             .size_full()
             .flex()
             .flex_col()
-            .bg(theme::frame_solid())
-            .border_r_1()
-            .border_color(theme::line())
-            .shadow(theme::elev_float())
+            .map(|d| match theme::glass(theme::Glass::Panel) {
+                Some(glass) => d.rounded(theme::r_glass()).glass(glass),
+                None => d
+                    .bg(theme::frame_solid())
+                    .border_r_1()
+                    .border_color(theme::line())
+                    .shadow(theme::elev_float()),
+            })
             .children(self.render_brand_row(cx))
             .children(
                 Self::home_sticky(cx)

@@ -62,6 +62,7 @@ fn open_deep(
     fs.insert_many(DEEP, 3);
     fs.insert_many(OTHER, 2);
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), DEEP);
+    use_glass(cx, false);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(DEEP));
     cx.simulate_resize(size(px(width), px(650.)));
@@ -84,6 +85,7 @@ fn open_pair(
     fs.insert_many(SHALLOW, 3);
     fs.insert_many(OTHER, 2);
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), ISSUE);
+    use_glass(cx, false);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(ISSUE));
     cx.simulate_resize(size(px(width), px(650.)));
@@ -1716,6 +1718,7 @@ fn a_selection_keeps_the_new_folder_button(cx: &mut TestAppContext) {
     fs.insert_many(OTHER, 2);
     let shell = Arc::new(FakeShell::default());
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell) as _, DEEP);
+    use_glass(cx, false);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(DEEP));
     cx.simulate_resize(size(px(2400.), px(650.)));
@@ -1789,4 +1792,58 @@ fn the_new_folder_button_folds_first_and_is_in_the_menu(cx: &mut TestAppContext)
         .expect("⋯ opens the selection's menu");
     let new_folder = t!("ctx.new_folder").into_owned();
     assert!(labels.contains(&new_folder), "{labels:?}");
+}
+
+/// With glass on, the selection's buttons float over the list's bottom and the pane row keeps the
+/// folder's. They come up only once a double click on the item would be over, so its second press
+/// can't hit one of them.
+#[gpui::test]
+fn on_glass_the_selections_buttons_float_over_the_list(cx: &mut TestAppContext) {
+    let (_ws, view, cx) = open_deep(cx, 1200.);
+    use_glass(cx, true);
+    select_one(cx, &view);
+    assert!(cx.debug_bounds("selection-glass").is_none());
+    assert!(cx.debug_bounds("sel-delete").is_none());
+    past_double_click_time(cx);
+    settle(cx);
+    let glass = cx.debug_bounds("selection-glass").expect("the buttons");
+    let row = cx.debug_bounds("pane-row").expect("the pane row");
+    let delete = cx.debug_bounds("sel-delete").expect("Delete");
+    assert!(glass.top() > row.bottom());
+    assert!(glass.contains(&delete.center()));
+
+    view.update(cx, |v, cx| {
+        v.selection.clear();
+        cx.notify();
+    });
+    settle(cx);
+    assert!(cx.debug_bounds("selection-glass").is_none());
+}
+
+/// Moving down with the keyboard keeps the item the cursor is on clear of the floating buttons.
+#[gpui::test]
+fn the_cursors_row_stays_clear_of_the_floating_buttons(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(OTHER, 80);
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), OTHER);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(OTHER));
+    cx.simulate_resize(size(px(1200.), px(650.)));
+    use_glass(cx, true);
+    select_one(cx, &view);
+    past_double_click_time(cx);
+    settle(cx);
+    let glass = cx.debug_bounds("selection-glass").expect("the buttons");
+    cx.update(|window, cx| {
+        let list = gpui::Focusable::focus_handle(view.read(cx), cx);
+        window.focus(&list, cx);
+    });
+    for ix in 0..60 {
+        cx.simulate_keystrokes("down");
+        settle(cx);
+        let at = view.update(cx, |v, _| v.cursor).expect("a cursor");
+        let selector = format!("name:file_{at:06}.txt");
+        let name = cx.debug_bounds(selector.leak()).expect("its row is drawn");
+        assert!(name.bottom() <= glass.top(), "press {ix}: {at} is covered");
+    }
 }

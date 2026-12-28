@@ -609,7 +609,8 @@ impl Explorer {
         let can_up = self.can_go_up(cx);
         // How the row fits (#388, #474, #528), from the pane's width alone: the path bar keeps
         // its share whatever folder it shows, and collapses levels to fit its box.
-        let selecting = !self.search.mode && !self.selection.is_empty();
+        let floats = self.selection_floats();
+        let selecting = !floats && !self.search.mode && !self.selection.is_empty();
         let fold = self.row_layout(selecting, window);
         self.row_fold.row = Some(fold);
         // A path bar squeezed narrow (as laid out on the last frame) keeps only the current
@@ -652,6 +653,10 @@ impl Explorer {
         let view = self
             .render_view_controls(&fold, window, cx)
             .into_any_element();
+        // Over the list's bottom, but still the row's buttons to the keyboard.
+        self.floating_selection = self
+            .floating_selection_shown(floats, cx)
+            .then(|| self.render_floating_selection(window, cx));
         if self.toolbar.end() {
             window.request_animation_frame();
         }

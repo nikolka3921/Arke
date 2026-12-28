@@ -42,6 +42,7 @@ pub(super) mod shells;
 pub(super) mod tag_marks;
 pub(super) mod toasts;
 
+pub(super) use context_bar::FloatingSelection;
 pub(crate) use photo_scrubber::ScrubberState;
 
 // ───────────────────────── Shared components ─────────────────────────
@@ -379,7 +380,16 @@ impl Render for Explorer {
                                                 && self.search.results.is_none()),
                                         |d| d.child(self.render_header(cx)),
                                     )
-                                    .child(self.render_list_appearing(window, cx))
+                                    .child(
+                                        div()
+                                            .relative()
+                                            .flex()
+                                            .flex_col()
+                                            .flex_1()
+                                            .min_h_0()
+                                            .child(self.render_list_appearing(window, cx))
+                                            .children(self.floating_selection.take()),
+                                    )
                                     // The status row under the list (`status_chip.rs`, #528):
                                     // the preview pane beside it runs to the paper's bottom,
                                     // its divider and details with it.

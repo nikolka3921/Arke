@@ -28,7 +28,7 @@ use crate::explorer::{
 use crate::keynav::step_around;
 use crate::settings::{FAVORITES_MAX, Settings, SettingsStore};
 use crate::shell::{Access, Place, PlaceKind};
-use crate::theme::{self, UiFont as _};
+use crate::theme::{self, Floating as _, UiFont as _};
 use crate::workspace::{Tab, Workspace};
 
 /// How many saved workspaces a tab's menu lists by name; the rest are in the list of them all.
@@ -1666,8 +1666,7 @@ impl Workspace {
                 .overflow_y_scroll()
                 .py(theme::s_4())
                 .rounded(theme::r_12())
-                .bg(theme::overlay())
-                .shadow(theme::elev_menu())
+                .floating(theme::elev_menu())
                 .ui_font()
                 .text_size(theme::fs_14())
                 .text_color(theme::text())

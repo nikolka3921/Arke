@@ -10,7 +10,7 @@
 use gpui::{App, Div, Entity, Focusable as _, Rgba, Window, div, prelude::*};
 
 use crate::text_input::TextInput;
-use crate::theme;
+use crate::theme::{self, Floating as _};
 
 /// The frame of a text box: a regular button's height, a hairline around a light wash at rest,
 /// the paper inside the accent's line while it has the focus. The caller puts the [`TextInput`]
@@ -63,6 +63,6 @@ pub fn search_frame(focused: bool, typed: bool) -> Div {
         .gap(theme::s_6())
         .rounded(theme::r_8())
         .border_1()
-        .bg(fill)
+        .glass_or(fill)
         .border_color(line)
 }

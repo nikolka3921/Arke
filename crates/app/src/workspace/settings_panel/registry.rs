@@ -662,6 +662,39 @@ pub(super) static ROWS: &[Row] = &[
     .sub()
     .words(&["sidebar color"])
     .holds(plain!(tint, |s| Cow::Owned(appearance::tint_label(s.tint)))),
+    // Glass, and how much it blurs and bends as its lines.
+    Row::new(
+        (P::Appearance, G::Colors, 52),
+        "glass",
+        "settings.glass",
+        appearance::glass,
+    )
+    .words(&["liquid glass", "transparency", "blur"])
+    .holds(on_off!(glass)),
+    Row::new(
+        (P::Appearance, G::Colors, 54),
+        "glass-blur",
+        "settings.glass_blur",
+        appearance::glass_blur,
+    )
+    .sub()
+    .words(&["liquid glass", "frosted"])
+    .holds(plain!(glass_blur, |s| Cow::Owned(format!(
+        "{}%",
+        s.glass_blur
+    )))),
+    Row::new(
+        (P::Appearance, G::Colors, 56),
+        "glass-distortion",
+        "settings.glass_distortion",
+        appearance::glass_distortion,
+    )
+    .sub()
+    .words(&["liquid glass", "refraction"])
+    .holds(plain!(glass_distortion, |s| Cow::Owned(format!(
+        "{}%",
+        s.glass_distortion
+    )))),
     Row::new(
         (P::Appearance, G::Colors, 60),
         "background",

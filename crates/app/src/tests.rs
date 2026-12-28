@@ -2999,6 +2999,17 @@ fn setup_workspace<'a>(
     setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), start)
 }
 
+/// Turns liquid glass on or off. Off, the selection's buttons are in the pane row; on, they float
+/// over the list.
+fn use_glass(cx: &mut VisualTestContext, on: bool) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.glass = on, cx);
+        });
+    });
+    cx.run_until_parked();
+}
+
 fn setup_workspace_with<'a>(
     cx: &'a mut TestAppContext,
     fs: Arc<FakeFs>,

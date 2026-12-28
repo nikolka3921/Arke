@@ -37,7 +37,7 @@ use crate::explorer::{Added, DropPlace, Explorer, TakesDrops as _, kind_icon};
 use crate::redraw::Stores;
 use crate::shell::{KnownFolder, Place, PlaceKind};
 use crate::text_input::TextInput;
-use crate::theme;
+use crate::theme::{self, Floating as _};
 
 use favorites::FavoriteRename;
 use tree::Tree;
@@ -1361,6 +1361,17 @@ impl Render for Sidebar {
             .relative()
             .flex()
             .flex_col()
+            // A floating pane of its own, as far from the window's edges as the paper is.
+            .children(theme::glass_on().then(|| {
+                div()
+                    .absolute()
+                    .top(theme::paper_gap())
+                    .bottom(theme::paper_gap())
+                    .left(theme::paper_gap())
+                    .right(theme::paper_gap())
+                    .rounded(theme::r_glass())
+                    .glass_bar()
+            }))
             .when(collapsed, |d| d.child(self.render_rail(window, cx)))
             .children(self.render_peek(cx))
             .when(!collapsed, |d| {

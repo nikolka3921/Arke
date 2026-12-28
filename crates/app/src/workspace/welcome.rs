@@ -21,7 +21,7 @@ use super::pages::Owner;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::settings::{Settings, SettingsStore};
-use crate::theme;
+use crate::theme::{self, Floating as _};
 
 mod page;
 mod preview;
@@ -362,8 +362,7 @@ fn corner_note(
             .items_start()
             .gap(theme::s_12())
             .rounded(theme::r_12())
-            .bg(theme::overlay())
-            .shadow(theme::elev_float())
+            .floating(theme::elev_float())
             .text_size(theme::fs_13())
             .child(
                 svg()

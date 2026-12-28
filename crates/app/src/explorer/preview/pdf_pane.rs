@@ -24,7 +24,7 @@ use super::super::{AppEvent, spawn_thread};
 use super::pane::PreviewPane;
 use super::{PdfPage, PdfView, PreviewBody};
 use crate::shell::Shell;
-use crate::theme;
+use crate::theme::{self, Floating as _};
 
 /// Pages rendered and kept on each side of the ones in view.
 const NEAR: u32 = 1;
@@ -228,8 +228,7 @@ impl PreviewPane {
                             .px(theme::s_8())
                             .py(theme::s_2())
                             .rounded(theme::R_FULL)
-                            .bg(theme::overlay())
-                            .shadow(theme::elev_float())
+                            .floating(theme::elev_float())
                             .text_size(theme::fs_11())
                             .text_color(theme::text_muted())
                             .child(

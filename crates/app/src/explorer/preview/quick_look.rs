@@ -27,7 +27,7 @@ use super::zoom::{
 use super::{PageTurn, PdfView, Preview, PreviewBody};
 use crate::a11y::A11yExt as _;
 use crate::splitter::{DragEnd, Splitter};
-use crate::theme::{self, UiFont as _};
+use crate::theme::{self, Floating as _, UiFont as _};
 
 impl PreviewPane {
     /// Quick Look: a large card over the dimmed window. Images and PDFs sit edge to edge on a
@@ -103,8 +103,7 @@ impl PreviewPane {
             .flex()
             .flex_col()
             .rounded(theme::r_12())
-            .bg(theme::overlay())
-            .shadow(theme::elev_3())
+            .floating(theme::elev_3())
             .overflow_hidden()
             .ui_font()
             .text_size(theme::fs_14())
@@ -1351,8 +1350,7 @@ pub(super) fn floating(pill: gpui::Stateful<gpui::Div>, end: bool) -> AnyElement
                 .items_center()
                 .gap(theme::s_2())
                 .rounded(theme::R_FULL)
-                .bg(theme::overlay())
-                .shadow(theme::elev_float())
+                .floating(theme::elev_float())
                 .text_size(theme::fs_12())
                 .text_color(theme::text_muted()),
         )

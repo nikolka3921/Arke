@@ -1231,3 +1231,34 @@ fn the_drag_default_dropdown_shows_and_changes_the_setting(cx: &mut TestAppConte
         "Enter closes the list"
     );
 }
+
+/// Dragging one of the glass sliders moves that one alone.
+#[gpui::test]
+fn a_glass_slider_is_dragged_alone(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\o", 1);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(3000.)));
+    settings_category(cx, &t!("settings.appearance"));
+    let stored = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let st = &crate::settings::SettingsStore::global(cx).read(cx).settings;
+            (st.glass_blur, st.glass_distortion)
+        })
+    };
+    assert_eq!(stored(cx), (50, 50));
+    for (id, expected) in [("glass-blur", (0, 50)), ("glass-distortion", (0, 0))] {
+        let slider = cx.debug_bounds(id).expect("the slider");
+        let (from, to) = (
+            slider.center(),
+            gpui::point(slider.left(), slider.center().y),
+        );
+        cx.simulate_mouse_down(from, gpui::MouseButton::Left, gpui::Modifiers::none());
+        cx.simulate_mouse_move(to, gpui::MouseButton::Left, gpui::Modifiers::none());
+        cx.simulate_mouse_up(to, gpui::MouseButton::Left, gpui::Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(stored(cx), expected, "{id}");
+    }
+}

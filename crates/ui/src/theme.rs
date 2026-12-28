@@ -502,6 +502,11 @@ pub fn paper_gap() -> Pixels {
     by_room(2., 4., 8.)
 }
 
+/// The corner radius of the sidebar's pane of glass.
+pub fn r_glass() -> Pixels {
+    by_room(12., 16., 20.)
+}
+
 /// The paper's corner radius. It shrinks with [`paper_gap`] so the paper's corner keeps close to
 /// the window's own (8 px) corner; a large radius in a thin gap looks loose.
 pub fn r_paper() -> Pixels {
@@ -1060,6 +1065,12 @@ static FRAME_PAPER: AtomicBool = AtomicBool::new(false);
 static WHITE_PAPER: AtomicBool = AtomicBool::new(false);
 /// Bumped on every mode or accent change. Each window remembers the version it drew and repaints fully on mismatch.
 static LOOK: AtomicU32 = AtomicU32::new(0);
+
+/// Floating surfaces are glass ([`glass`]).
+static GLASS: AtomicBool = AtomicBool::new(false);
+/// How strongly glass blurs and how strongly it bends what is behind it, in percent.
+static GLASS_BLUR: AtomicU32 = AtomicU32::new(50);
+static GLASS_DISTORTION: AtomicU32 = AtomicU32::new(50);
 
 /// Another display preference changed (list columns, date format, ...); all windows must repaint.
 pub fn touch() {
@@ -1702,7 +1713,7 @@ pub fn list_selection(focused: bool) -> Rgba {
 /// What follows the pointer while something is dragged: the overlay, lifted off the page, in the
 /// interface's font.
 pub fn lifted<E: UiFont>(element: E) -> E {
-    element.bg(overlay()).shadow(elev_float()).ui_font()
+    element.floating(elev_float()).ui_font()
 }
 
 /// Settings cards: on the paper, slightly lighter (like Windows 11 Settings cards). Border uses `line()`.
@@ -1757,6 +1768,112 @@ pub fn overlay() -> Rgba {
     }
     p().overlay
 }
+/// Makes floating surfaces and bars glass, with its blur and distortion in percent; `None` draws
+/// them solid. Returns whether it changed.
+pub fn set_glass(glass: Option<(u8, u8)>) -> bool {
+    let mut changed = GLASS.swap(glass.is_some(), Ordering::Relaxed) != glass.is_some();
+    if let Some((blur, distortion)) = glass {
+        for (slot, percent) in [(&GLASS_BLUR, blur), (&GLASS_DISTORTION, distortion)] {
+            let percent = u32::from(percent.min(100));
+            changed |= slot.swap(percent, Ordering::Relaxed) != percent;
+        }
+    }
+    if changed {
+        LOOK.fetch_add(1, Ordering::Relaxed);
+    }
+    changed
+}
+
+/// What a pane of glass is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Glass {
+    /// A bar or a group of buttons: clear, as little is written on it.
+    Bar,
+    /// A menu, a dialog, a toast: denser, so its text reads over anything.
+    Panel,
+}
+
+/// Whether floating surfaces are glass now.
+pub fn glass_on() -> bool {
+    GLASS.load(Ordering::Relaxed)
+}
+
+/// The glass for `kind`, or `None` when surfaces are solid. It is the [`overlay`]'s color, thinned:
+/// the less it blurs, the denser it gets, so that what is behind doesn't fight with its text.
+pub fn glass(kind: Glass) -> Option<gpui::GlassStyle> {
+    if !glass_on() {
+        return None;
+    }
+    let percent = |slot: &AtomicU32| slot.load(Ordering::Relaxed) as f32 / 100.;
+    let (blur, distortion) = (percent(&GLASS_BLUR), percent(&GLASS_DISTORTION));
+    let dark = is_dark();
+    let (cover, thicken) = match kind {
+        Glass::Bar => (if dark { 0.50 } else { 0.58 }, 0.22),
+        Glass::Panel => (if dark { 0.62 } else { 0.68 }, 0.24),
+    };
+    let cover = cover + thicken * (1. - blur * 2.).max(0.);
+    let (shadow, shadow_blur, shadow_offset) = match (kind, dark) {
+        (Glass::Bar, true) => (0.30, 8., 3.),
+        (Glass::Bar, false) => (0.12, 8., 3.),
+        (Glass::Panel, true) => (0.45, 14., 8.),
+        (Glass::Panel, false) => (0.20, 14., 8.),
+    };
+    Some(gpui::GlassStyle {
+        blur: px(GLASS_BLUR_MOST * blur),
+        refraction: px(GLASS_REFRACTION_MOST * distortion),
+        lens: px(GLASS_LENS),
+        saturation: if dark { 1.5 } else { 1.35 },
+        tint: alpha(overlay(), cover).into(),
+        backing: match kind {
+            Glass::Bar => 0.,
+            Glass::Panel => 0.97,
+        },
+        rim: alpha(hex(0xffffff), if dark { 0.26 } else { 0.95 }).into(),
+        rim_width: px(1.),
+        shadow: alpha(p().veil, shadow).into(),
+        shadow_blur: px(shadow_blur),
+        shadow_offset: px(shadow_offset),
+    })
+}
+
+/// The blur's standard deviation, the farthest the edge moves what is behind it (both at 100%), and
+/// how far in from the edge it bends.
+const GLASS_BLUR_MOST: f32 = 28.;
+const GLASS_REFRACTION_MOST: f32 = 40.;
+const GLASS_LENS: f32 = 22.;
+
+/// The fill of what floats over the page.
+pub trait Floating: gpui::Styled + Sized {
+    /// A menu, a dialog, a toast: glass when it is on, or the [`overlay`] with `shadow`.
+    #[must_use]
+    fn floating(self, shadow: Vec<BoxShadow>) -> Self {
+        match glass(Glass::Panel) {
+            Some(style) => self.glass(style),
+            None => self.bg(overlay()).shadow(shadow),
+        }
+    }
+
+    /// A field or a group of buttons set in the page: a capsule of glass when it is on, or `fill`.
+    #[must_use]
+    fn glass_or(self, fill: Rgba) -> Self {
+        match glass(Glass::Bar) {
+            Some(style) => self.rounded(R_FULL).glass(style),
+            None => self.bg(fill),
+        }
+    }
+
+    /// A bar or a group of buttons: glass when it is on, or nothing of its own.
+    #[must_use]
+    fn glass_bar(self) -> Self {
+        match glass(Glass::Bar) {
+            Some(style) => self.glass(style),
+            None => self,
+        }
+    }
+}
+
+impl<E: gpui::Styled> Floating for E {}
+
 /// Content set aside while something else is edited over it (the layout editor's file list):
 /// faded toward the paper, so it recedes the same in both themes (a dark veil barely shows
 /// on dark paper, and greys light paper as if disabled).
@@ -2357,6 +2474,11 @@ pub fn elev_window() -> Vec<BoxShadow> {
 }
 
 // --- Segmented controls (view switcher, search scope) ---
+
+/// The groove's corner radius: a capsule among glass, as the fields beside it are then.
+pub fn r_segments() -> Pixels {
+    if glass_on() { R_FULL } else { r_8() }
+}
 
 /// The groove the segments sit in. It is recessed (darker than its background) so the selected
 /// segment reads as a raised pill; the dark theme darkens instead of lightening, because the

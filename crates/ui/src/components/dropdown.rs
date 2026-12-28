@@ -15,7 +15,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::keynav::KeyStop as _;
 use crate::motion;
-use crate::theme::{self, UiFont as _};
+use crate::theme::{self, Floating as _, UiFont as _};
 
 /// A dropdown's open list: a floating panel drawn as a menu ([`theme::r_12`], [`theme::elev_menu`],
 /// no border, [`theme::menu_inset`] above and below), fading in where it is over
@@ -96,8 +96,7 @@ impl Dropdown {
             .flex()
             .flex_col()
             .rounded(theme::r_12())
-            .bg(theme::overlay())
-            .shadow(theme::elev_menu())
+            .floating(theme::elev_menu())
             .ui_font()
             .text_size(theme::fs_14())
             .text_color(theme::text())

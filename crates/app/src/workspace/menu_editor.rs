@@ -65,7 +65,7 @@ use crate::key_reorder::{KeyMove, MoveEarlier, MoveFirst, MoveLast, MoveLater};
 use crate::menu_entries::is_core;
 use crate::menu_layout::{self, Token};
 use crate::settings::{Settings, SettingsStore};
-use crate::theme::{self, UiFont as _};
+use crate::theme::{self, Floating as _, UiFont as _};
 
 /// The key context of a row while it has the keyboard.
 pub(crate) const ROW_CONTEXT: &str = "MenuEditorRow";
@@ -1578,8 +1578,7 @@ fn menu_look(el: Stateful<gpui::Div>) -> Stateful<gpui::Div> {
         .flex()
         .flex_col()
         .rounded(theme::r_12())
-        .bg(theme::overlay())
-        .shadow(theme::elev_menu())
+        .floating(theme::elev_menu())
         .ui_font()
         .text_size(theme::fs_14())
         .text_color(theme::text())

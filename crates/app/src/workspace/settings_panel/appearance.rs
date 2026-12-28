@@ -18,8 +18,8 @@ use gpui::{
 };
 
 use super::rows::{
-    OptionFont, Ui, card, choice, choice_with, expander, readable, row, row_over, set, sub_row,
-    sub_row_with, text_button,
+    OptionFont, Ui, card, choice, choice_with, expander, needs, readable, row, row_over, set,
+    sub_row, sub_row_with, text_button,
 };
 use super::tiles::{Held, THEME_TILE, mode_tiles, pick, radio_group, swatch, swatch_size};
 use super::{Browse, Page, SettingsEvent, SettingsPanel};
@@ -806,19 +806,16 @@ fn background_body(
                 .flex_col()
                 .gap(theme::s_8())
                 .child(t!("settings.background_opacity").into_owned())
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(theme::s_12())
-                        .child(opacity_slider(opacity, Rc::clone(&page.slider_drag)))
-                        .child(
-                            div()
-                                .w(crate::theme::width_for_text(40.))
-                                .text_color(theme::text_muted())
-                                .child(format!("{opacity}%")),
-                        ),
-                )
+                .child(percent_control(
+                    opacity,
+                    percent_slider(
+                        "backdrop-opacity",
+                        t!("settings.background_opacity").into_owned(),
+                        opacity,
+                        |st| &mut st.background_opacity,
+                        Rc::clone(&page.slider_drag),
+                    ),
+                ))
                 .child(
                     div()
                         .text_size(theme::fs_12())
@@ -836,27 +833,34 @@ fn background_body(
         .into_any_element()
 }
 
-/// Opacity slider, 0 to 100 %. Press anywhere on it to jump there, drag to adjust; the setting
-/// (and the list behind) follows while dragging.
-fn opacity_slider(value: u8, dragging: std::rc::Rc<std::cell::Cell<bool>>) -> AnyElement {
+/// Slider for a setting from 0 to 100 %. Press anywhere on it to jump there, drag to adjust; the
+/// setting (and what it changes) follows while dragging.
+fn percent_slider(
+    id: &'static str,
+    label: String,
+    value: u8,
+    setting: fn(&mut Settings) -> &mut u8,
+    dragging: Rc<std::cell::Cell<bool>>,
+) -> AnyElement {
     let value = value.min(100);
     let track = crate::slider::slider(
         f32::from(value) / 100.,
         dragging,
         // 0 to 1 in, 0 to 100 out: the cast can't truncate.
-        std::rc::Rc::new(|fraction: f32, _: &mut Window, cx: &mut App| {
-            set_backdrop_opacity((fraction * 100.).round() as u8, cx);
+        Rc::new(move |fraction: f32, _: &mut Window, cx: &mut App| {
+            set_percent(setting, (fraction * 100.).round() as u8, cx);
         }),
     )
-    .w(slider_w());
+    .w_full();
     // A tab stop of its own: Left and Right move it by 5, Page Up and Page Down by 20, Home and
     // End to either end, as a Windows slider (#322).
     div()
-        .id("backdrop-opacity")
-        .a11y(
-            gpui::Role::Slider,
-            t!("settings.background_opacity").into_owned(),
-        )
+        .id(id)
+        .debug_selector(move || id.to_owned())
+        // Narrower where the row has less room.
+        .w(slider_w())
+        .min_w(slider_w() / 3.)
+        .a11y(gpui::Role::Slider, label)
         .a11y_node(move |node| {
             node.set_numeric_value(f64::from(value));
             node.set_min_numeric_value(0.);
@@ -879,21 +883,81 @@ fn opacity_slider(value: u8, dragging: std::rc::Rc<std::cell::Cell<bool>>) -> An
                 _ => return,
             };
             cx.stop_propagation();
-            set_backdrop_opacity(to, cx);
+            set_percent(setting, to, cx);
         })
         .child(track)
         .into_any_element()
 }
 
-fn set_backdrop_opacity(value: u8, cx: &mut App) {
-    if SettingsStore::global(cx)
-        .read(cx)
-        .settings
-        .background_opacity
-        != value
-    {
-        set(cx, |st| st.background_opacity = value);
+fn set_percent(setting: fn(&mut Settings) -> &mut u8, value: u8, cx: &mut App) {
+    let mut now = SettingsStore::global(cx).read(cx).settings.clone();
+    if *setting(&mut now) != value {
+        set(cx, |st| *setting(st) = value);
     }
+}
+
+/// A slider and its value beside it.
+fn percent_control(value: u8, slider: AnyElement) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(theme::s_12())
+        .child(slider)
+        .child(
+            div()
+                .flex_none()
+                .w(crate::theme::width_for_text(40.))
+                .text_color(theme::text_muted())
+                .child(format!("{value}%")),
+        )
+        .into_any_element()
+}
+
+/// Glass for menus, dialogs, toasts and the sidebar.
+pub(super) fn glass(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Theme,
+        t!("settings.glass"),
+        Some(t!("settings.glass_desc")),
+        super::rows::switch("glass", p.s.glass, |st| st.glass = !st.glass),
+    )
+}
+
+/// How strongly glass blurs what is behind it.
+pub(super) fn glass_blur(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    glass_line(
+        p,
+        "glass-blur",
+        t!("settings.glass_blur"),
+        p.s.glass_blur,
+        |st| &mut st.glass_blur,
+        &p.panel.glass_blur_drag,
+    )
+}
+
+/// How strongly glass bends what is behind its edge.
+pub(super) fn glass_distortion(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    glass_line(
+        p,
+        "glass-distortion",
+        t!("settings.glass_distortion"),
+        p.s.glass_distortion,
+        |st| &mut st.glass_distortion,
+        &p.panel.glass_distortion_drag,
+    )
+}
+
+/// A slider under the glass switch, dimmed while glass is off.
+fn glass_line(
+    p: &Page<'_>,
+    id: &'static str,
+    title: Cow<'static, str>,
+    value: u8,
+    setting: fn(&mut Settings) -> &mut u8,
+    dragging: &Rc<std::cell::Cell<bool>>,
+) -> AnyElement {
+    let slider = percent_slider(id, title.to_string(), value, setting, Rc::clone(dragging));
+    needs(p.s.glass, sub_row(title, percent_control(value, slider)))
 }
 
 /// Swatch name, shown as the hover tooltip.

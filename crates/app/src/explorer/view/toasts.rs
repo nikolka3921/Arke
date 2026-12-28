@@ -19,7 +19,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::keynav::step_around;
 use crate::op_center::{AdminAsk, AdminPhase, ToastDelays};
-use crate::theme;
+use crate::theme::{self, Floating as _};
 
 /// How long regular toasts stay before closing
 const NOTICE_TTL: Duration = Duration::from_secs(5);
@@ -784,8 +784,7 @@ fn admin_card(id: u64, ask: &AdminAsk, cx: &mut Context<Explorer>) -> AnyElement
         .px(theme::s_16())
         .py(theme::s_12())
         .rounded(theme::r_12())
-        .bg(theme::overlay())
-        .shadow(theme::elev_float())
+        .floating(theme::elev_float())
         .flex()
         .gap(theme::s_8())
         .child(div().pt(theme::s_2()).child(uac_shield(theme::icon())))
@@ -984,8 +983,7 @@ fn failure_list_card(lines: &std::sync::Arc<[String]>) -> AnyElement {
         .flex_col()
         .gap(theme::s_4())
         .rounded(theme::r_12())
-        .bg(theme::overlay())
-        .shadow(theme::elev_float())
+        .floating(theme::elev_float())
         .text_size(theme::fs_12())
         .text_color(theme::text_muted())
         .children(lines.iter().map(|line| div().child(line.clone())))
@@ -1048,12 +1046,15 @@ fn toast_body(
         .px(theme::s_16())
         .py(theme::s_12())
         .rounded(theme::r_12())
-        .bg(if danger {
-            theme::danger_surface()
-        } else {
-            theme::overlay()
+        .map(|toast| {
+            if danger {
+                toast
+                    .bg(theme::danger_surface())
+                    .shadow(theme::elev_float())
+            } else {
+                toast.floating(theme::elev_float())
+            }
         })
-        .shadow(theme::elev_float())
         .map(|toast| {
             let bar = match progress {
                 Progress::None => None,

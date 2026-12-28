@@ -236,6 +236,10 @@ pub(crate) struct SettingsPanel {
     backdrop: Option<appearance::BackdropThumb>,
     /// Whether a slider (the background's opacity, the default icon size) is being dragged.
     slider_drag: Rc<Cell<bool>>,
+    /// The same for the glass sliders, on the page with the background's: one of its own each, or
+    /// a drag would move another slider.
+    glass_blur_drag: Rc<Cell<bool>>,
+    glass_distortion_drag: Rc<Cell<bool>>,
     /// The details columns' labels while one is dragged or moved by key (#2229).
     column_moves: sorting::ColumnMoves,
     /// "Remove Arke from this PC" confirmation, when open.
@@ -936,6 +940,8 @@ impl SettingsPanel {
             dropdown_window,
             backdrop: None,
             slider_drag: Rc::default(),
+            glass_blur_drag: Rc::default(),
+            glass_distortion_drag: Rc::default(),
             column_moves: sorting::ColumnMoves::default(),
             #[cfg(windows)]
             uninstall: None,
