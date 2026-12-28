@@ -11,9 +11,11 @@ pub(crate) const COMMIT: &str = env!("ARKE_COMMIT");
 /// GitHub repo with releases (`owner/name`); empty disables update checks
 pub(crate) const RELEASES_REPO: &str = env!("ARKE_RELEASES_REPO");
 /// Where Arke's source code is published (Settings › About › Source code).
-pub(crate) const SOURCE_URL: &str = "https://github.com/Koimsurai/Arke";
+pub(crate) const SOURCE_URL: &str = "https://github.com/nikolka3921/Arke";
 /// Whose Arke is, in Settings › About; the same words in every language (NOTICE, section 7(b)).
 pub(crate) const COPYRIGHT: &str = "Copyright (C) 2026 Koimsurai";
+/// What this version is (NOTICE, section 7(c)); the same words in every language.
+pub(crate) const MODIFIED: &str = "Linza is a modified version of Arke, changed since December 2026. Not made or supported by Koimsurai.";
 /// Arke's own notice and license, first in Settings › About › Licenses.
 const NOTICE: &str = include_str!("../../../NOTICE");
 const LICENSE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/LICENSE.z"));

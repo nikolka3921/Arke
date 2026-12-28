@@ -58,7 +58,7 @@
 //!
 //! Both architectures are built unless `--arch` picks one: `arke-<version>.exe` (x64) and
 //! `arke-<version>-arm64.exe`, and with Inno Setup 6.7.4+ installed (or `ISCC` pointing at
-//! `ISCC.exe`) their installers `arke-<version>[-arm64]-setup.exe` (`installer/arke.iss`).
+//! `ISCC.exe`) their installers `linza-<version>[-arm64]-setup.exe` (`installer/arke.iss`).
 //! `ARKE_REQUIRE_SETUP` makes a missing Inno Setup an error, as the release workflow wants. ARM64 needs the MSVC ARM64 build tools (Visual Studio component
 //! "MSVC ARM64/ARM64EC build tools") and `rustup target add aarch64-pc-windows-msvc`.
 //!
@@ -1003,14 +1003,14 @@ fn pdb_name(version: &str, arch: Arch) -> String {
     format!("arke-{version}{}.pdb", arch.suffix)
 }
 
-/// Release asset name of the installer for `arch`.
+/// Release asset name of the installer for `arch`, as `installer/arke.iss` names it.
 fn setup_name(version: &str, arch: Arch) -> String {
-    format!("arke-{version}{}-setup.exe", arch.suffix)
+    format!("linza-{version}{}-setup.exe", arch.suffix)
 }
 
 /// The exes and installers of a stable release by the name without a version that the README's
 /// `https://github.com/<repo>/releases/latest/download/<name>` links use: (name with the version,
-/// name without it), `arke-0.12.0-setup.exe` and `arke-setup.exe`, `arke-0.12.0-arm64.exe` and
+/// name without it), `linza-0.12.0-setup.exe` and `linza-setup.exe`, `arke-0.12.0-arm64.exe` and
 /// `arke-arm64.exe`. GitHub's `latest` link needs one name that stays the same from release to
 /// release. The Linux tarballs too (`arke-linux-x86_64.tar.gz`), for install.sh.
 fn latest_names(version: &str) -> Vec<(String, String)> {
@@ -1018,7 +1018,7 @@ fn latest_names(version: &str) -> Vec<(String, String)> {
         [
             (
                 setup_name(version, *arch),
-                format!("arke{}-setup.exe", arch.suffix),
+                format!("linza{}-setup.exe", arch.suffix),
             ),
             (exe_name(version, *arch), format!("arke{}.exe", arch.suffix)),
         ]
@@ -1761,13 +1761,13 @@ mod tests {
             latest_names("0.12.0"),
             [
                 (
-                    "arke-0.12.0-setup.exe".to_owned(),
-                    "arke-setup.exe".to_owned()
+                    "linza-0.12.0-setup.exe".to_owned(),
+                    "linza-setup.exe".to_owned()
                 ),
                 ("arke-0.12.0.exe".to_owned(), "arke.exe".to_owned()),
                 (
-                    "arke-0.12.0-arm64-setup.exe".to_owned(),
-                    "arke-arm64-setup.exe".to_owned()
+                    "linza-0.12.0-arm64-setup.exe".to_owned(),
+                    "linza-arm64-setup.exe".to_owned()
                 ),
                 (
                     "arke-0.12.0-arm64.exe".to_owned(),
@@ -1918,8 +1918,8 @@ mod tests {
         assert_eq!(
             lines[2],
             format!(
-                "| **Installer** | [arke-0.12.0-setup.exe]({base}/arke-0.12.0-setup.exe) | \
-                 [arke-0.12.0-arm64-setup.exe]({base}/arke-0.12.0-arm64-setup.exe) |"
+                "| **Installer** | [linza-0.12.0-setup.exe]({base}/linza-0.12.0-setup.exe) | \
+                 [linza-0.12.0-arm64-setup.exe]({base}/linza-0.12.0-arm64-setup.exe) |"
             )
         );
         assert!(lines[3].starts_with("| **Portable** | [arke-0.12.0.exe]("));

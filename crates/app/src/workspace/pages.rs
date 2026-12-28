@@ -606,13 +606,13 @@ impl Workspace {
             })
             .map(|(title, _)| title);
         if let Some(page) = page {
-            return format!("{page} - Arke");
+            return format!("{page} - {}", arke_core::product::NAME);
         }
         let explorer = view.read(cx);
         if explorer.display_path().is_some() || explorer.shows_shelf() {
-            format!("{} - Arke", explorer.tab_title())
+            format!("{} - {}", explorer.tab_title(), arke_core::product::NAME)
         } else {
-            "Arke".into()
+            arke_core::product::NAME.into()
         }
     }
 

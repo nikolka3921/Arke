@@ -64,6 +64,7 @@ const KNOWN: &[&str] = &[
     "Downloads",
     "Favorites",
     "Links",
+    "Linza",
     "Local",
     "LocalLow",
     "Microsoft",

@@ -164,6 +164,9 @@ fn volume_label(root: &[u16]) -> Option<String> {
     (!label.is_empty()).then_some(label)
 }
 
+/// File name of Linza's shortcuts, the installer's too.
+const SHORTCUT: &str = "Linza.lnk";
+
 /// The user's Start menu programs folder (`%APPDATA%\Microsoft\Windows\Start Menu\Programs`).
 /// Follows `%APPDATA%`, so tests with a temp profile stay in temp.
 fn start_menu_programs(appdata: &std::path::Path) -> PathBuf {
@@ -176,14 +179,12 @@ fn start_menu_programs(appdata: &std::path::Path) -> PathBuf {
 
 /// Path of Arke's shortcut in the Startup folder ("Start when I sign in to Windows").
 pub(crate) fn autostart_shortcut(appdata: &std::path::Path) -> PathBuf {
-    start_menu_programs(appdata)
-        .join("Startup")
-        .join("Arke.lnk")
+    start_menu_programs(appdata).join("Startup").join(SHORTCUT)
 }
 
 /// Path of Arke's Start menu shortcut.
 pub(crate) fn start_menu_shortcut(appdata: &std::path::Path) -> PathBuf {
-    start_menu_programs(appdata).join("Arke.lnk")
+    start_menu_programs(appdata).join(SHORTCUT)
 }
 
 fn appdata() -> Result<PathBuf, ShellError> {
@@ -3755,11 +3756,11 @@ mod tests {
     #[test]
     fn arke_temp_copies_are_not_recorded_as_recent() {
         let temp = Path::new(r"C:\Users\u\AppData\Local\Temp");
-        assert!(in_arke_temp(&temp.join(r"Arke\remote\h\a.txt"), temp));
-        assert!(in_arke_temp(&temp.join(r"ARKE\Remote\a.txt"), temp));
-        assert!(in_arke_temp(&temp.join(r"Arke drops\1\a.txt"), temp));
+        assert!(in_arke_temp(&temp.join(r"Linza\remote\h\a.txt"), temp));
+        assert!(in_arke_temp(&temp.join(r"LINZA\Remote\a.txt"), temp));
+        assert!(in_arke_temp(&temp.join(r"Linza drops\1\a.txt"), temp));
         assert!(!in_arke_temp(&temp.join("a.txt"), temp));
-        assert!(!in_arke_temp(&temp.join(r"Arkeology\a.txt"), temp));
+        assert!(!in_arke_temp(&temp.join(r"Linzas\a.txt"), temp));
         assert!(!in_arke_temp(Path::new(r"C:\Docs\a.txt"), temp));
     }
 
@@ -3932,10 +3933,12 @@ fn open_group(files: &[PathBuf]) -> bool {
 /// Pure.
 fn in_arke_temp(path: &Path, temp: &Path) -> bool {
     let path = arke_core::path::key(path);
-    [crate::paths::APP_DIR, "Arke drops"].iter().any(|name| {
-        let root = arke_core::path::key(&temp.join(name));
-        path != root && arke_core::path::key_within(&path, &root)
-    })
+    [crate::paths::APP_DIR, arke_core::product::DROPS_DIR]
+        .iter()
+        .any(|name| {
+            let root = arke_core::path::key(&temp.join(name));
+            path != root && arke_core::path::key_within(&path, &root)
+        })
 }
 
 fn is_lnk(path: &Path) -> bool {

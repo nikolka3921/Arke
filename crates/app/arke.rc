@@ -14,12 +14,12 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "Arke contributors"
-      VALUE "FileDescription", "Arke"
+      VALUE "CompanyName", "Linza contributors"
+      VALUE "FileDescription", "Linza"
       VALUE "FileVersion", "@VERSION@"
-      VALUE "InternalName", "arke"
-      VALUE "OriginalFilename", "arke.exe"
-      VALUE "ProductName", "Arke"
+      VALUE "InternalName", "linza"
+      VALUE "OriginalFilename", "linza.exe"
+      VALUE "ProductName", "Linza"
       VALUE "ProductVersion", "@VERSION@"
     END
   END

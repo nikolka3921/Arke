@@ -5,7 +5,7 @@
 //! Installs and removes the service. Needs admin; Arke launches it through a UAC prompt.
 //!
 //! Safeguards:
-//! - The binary is copied to `%ProgramFiles%\Arke` (admin-writable only) and the service points
+//! - The binary is copied to `%ProgramFiles%\Linza` (admin-writable only) and the service points
 //!   at that copy. A SYSTEM service running from a user-writable path could be swapped out for
 //!   privilege escalation.
 //! - Demand start only (not at boot); it exits on its own when idle.
@@ -184,7 +184,7 @@ pub(crate) enum InstallError {
     },
 }
 
-/// `%ProgramFiles%\Arke\arke-indexd.exe`. The location comes from the system, not environment
+/// `%ProgramFiles%\Linza\arke-indexd.exe`. The location comes from the system, not environment
 /// variables: users can change those and point a SYSTEM service at their own folder.
 pub(crate) fn install_path() -> Option<PathBuf> {
     // SAFETY: the string is allocated by the system and freed with CoTaskMemFree below.
@@ -194,7 +194,11 @@ pub(crate) fn install_path() -> Option<PathBuf> {
     let dir = unsafe { raw.to_string() }.ok();
     // SAFETY: raw was allocated by SHGetKnownFolderPath.
     unsafe { CoTaskMemFree(Some(raw.0.cast())) };
-    Some(PathBuf::from(dir?).join("Arke").join("arke-indexd.exe"))
+    Some(
+        PathBuf::from(dir?)
+            .join(arke_core::product::NAME)
+            .join("arke-indexd.exe"),
+    )
 }
 
 fn manager(access: u32) -> Result<Handle, InstallError> {
@@ -603,7 +607,7 @@ mod tests {
     #[test]
     fn installs_under_program_files() {
         let p = install_path().unwrap();
-        assert!(p.ends_with(r"Arke\arke-indexd.exe"));
+        assert!(p.ends_with(r"Linza\arke-indexd.exe"));
         assert!(p.starts_with(std::env::var("ProgramFiles").unwrap()));
     }
 }

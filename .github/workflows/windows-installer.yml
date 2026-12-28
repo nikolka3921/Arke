@@ -1,0 +1,82 @@
+# Builds the Windows installer of this fork (installer/arke.iss) from the code as it is.
+#
+# On a pull request that touches it, or run by hand, the installer is kept as the run's artifact.
+# A `linza-v*` tag also puts it in this repository's Releases. release.yml is Arke's own: it needs
+# Arke's signing key and publishes under Arke's name, so this fork doesn't use it.
+name: windows installer
+
+on:
+  push:
+    tags: ["linza-v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/windows-installer.yml"
+      - "installer/**"
+      - "crates/core/src/product.rs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: false # a build takes long; let one that has started finish
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-about
+      - name: install Inno Setup
+        uses: ./.github/actions/install-inno-setup # zizmor: ignore[self-repository] the checkout above is this commit
+      - name: build
+        shell: bash
+        env:
+          ARKE_REQUIRE_SETUP: "1"
+        run: |
+          cargo xtask build rc --number 1 --arch x64
+          mkdir out
+          cp dist/linza-*-setup.exe out/linza-setup.exe
+          (cd out && sha256sum linza-setup.exe > linza-setup.exe.sha256 && cat linza-setup.exe.sha256)
+      # Installed as a user would, beside an Arke that must stay as it was, started and removed.
+      - name: install, start, uninstall
+        shell: pwsh
+        run: ./installer/smoke-test.ps1 -Setup out/linza-setup.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linza-setup
+          path: out/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/linza-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linza-setup
+          path: out
+      - name: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Made by hand on GitHub, the release is there before its installer.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" out/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "Linza ${TAG#linza-v}" \
+              --notes "Linza is a modified version of [Arke](https://github.com/Koimsurai/Arke) with liquid glass. It is not made or supported by Koimsurai."
+          fi
