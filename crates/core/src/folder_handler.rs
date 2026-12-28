@@ -1678,7 +1678,7 @@ mod tests {
     fn release_file_names_count_as_arke() {
         for name in [
             "linza.exe",
-            "Arke.exe",
+            "Linza.exe",
             "linza-0.1.1.exe",
             "linza-0.1.1-arm64.exe",
             "linza-0.2.0-nightly.20261112.exe",
@@ -1687,9 +1687,11 @@ mod tests {
         }
         for name in [
             "fm.exe",
+            "arke.exe",
+            "arke-0.1.1.exe",
             "arke-indexd.exe",
-            "arkeology.exe",
-            "arke-0.1.1.txt",
+            "linzas.exe",
+            "linza-0.1.1.txt",
         ] {
             assert!(!is_arke_exe(name), "{name}");
         }
@@ -1738,9 +1740,9 @@ mod tests {
         let reg = MemoryRegistry::default();
         let backup = MemoryBackup::default();
         // An older build created the keys; the backup it left only knows another Arke's values.
-        let old_home = r#""D:\dist\arke-test.exe" --home"#;
+        let old_home = r#""D:\dist\linza-test.exe" --home"#;
         reg.put(WIN_E_CMD, "", old_home);
-        reg.put(OPEN_CMD, "", &cmd(r"D:\dist\arke-test.exe"));
+        reg.put(OPEN_CMD, "", &cmd(r"D:\dist\linza-test.exe"));
         reg.put(OPEN_CMD, "DelegateExecute", STOCK_DELEGATE);
         reg.put(
             r"Software\Classes\Folder\shell\open",
@@ -2208,7 +2210,7 @@ mod tests {
     #[test]
     fn patterns_recognise_only_arke_commands() {
         let cmd_pattern = Pattern::Command(r#" "%1""#.into());
-        assert!(cmd_pattern.matches(&RegValue::sz(&cmd(r"C:\x y\Arke.EXE"))));
+        assert!(cmd_pattern.matches(&RegValue::sz(&cmd(r"C:\x y\Linza.EXE"))));
         assert!(!cmd_pattern.matches(&RegValue::sz(&cmd(r"C:\x\other.exe"))));
         assert!(!cmd_pattern.matches(&RegValue::sz(r#""C:\x\linza.exe" --home"#)));
         assert!(!cmd_pattern.matches(&RegValue::sz(r"C:\x\linza.exe %1")));
