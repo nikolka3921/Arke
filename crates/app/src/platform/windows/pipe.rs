@@ -59,7 +59,8 @@ fn pipe_name() -> Vec<u16> {
         let key = dir.to_string_lossy().to_lowercase();
         format!("-p{:016x}", arke_core::hash::fnv1a(key.as_bytes()))
     });
-    let name = format!(r"\\.\pipe\arke{profile}{portable}.{session}.{user}");
+    let prefix = arke_core::product::PIPE_PREFIX;
+    let name = format!("{prefix}{profile}{portable}.{session}.{user}");
     arke_core::wide(name)
 }
 

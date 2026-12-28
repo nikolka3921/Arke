@@ -1,3 +1,4 @@
 # Release settings read by `cargo xtask`.
 # repo: GitHub repo (owner/name) that hosts releases; builds check it for updates.
-repo = "Koimsurai/Arke"
+# Empty here: Linza has no update key of its own, and must never update itself to Arke.
+repo = ""

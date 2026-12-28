@@ -260,41 +260,41 @@ ctx.split_off:
   sk: Späť na jeden panel
   cs: Zpět na jeden panel
 menu.set_background:
-  en: Set as Arke background
-  zh-TW: "設為 Arke 背景"
-  zh-CN: 设为 Arke 背景
-  de: Als Arke-Hintergrund festlegen
-  es: Establecer como fondo de Arke
-  pt-BR: Definir como plano de fundo do Arke
-  ja: Arke の背景に設定
-  ru: "Сделать фоном Arke"
-  fr: "Définir comme arrière-plan d'Arke"
-  ko: "Arke 배경으로 설정"
-  th: "ตั้งเป็นพื้นหลังของ Arke"
-  vi: Đặt làm nền của Arke
-  it: Imposta come sfondo di Arke
-  pl: Ustaw jako tło Arke
-  uk: Зробити фоном Arke
-  sk: Nastaviť ako pozadie Arke
-  cs: Nastavit jako pozadí Arke
+  en: Set as Linza background
+  zh-TW: "設為 Linza 背景"
+  zh-CN: 设为 Linza 背景
+  de: Als Linza-Hintergrund festlegen
+  es: Establecer como fondo de Linza
+  pt-BR: Definir como plano de fundo do Linza
+  ja: Linza の背景に設定
+  ru: "Сделать фоном Linza"
+  fr: "Définir comme arrière-plan de Linza"
+  ko: "Linza 배경으로 설정"
+  th: "ตั้งเป็นพื้นหลังของ Linza"
+  vi: Đặt làm nền của Linza
+  it: Imposta come sfondo di Linza
+  pl: Ustaw jako tło Linza
+  uk: Зробити фоном Linza
+  sk: Nastaviť ako pozadie Linza
+  cs: Nastavit jako pozadí Linza
 menu.import_settings:
-  en: Import as Arke settings
-  zh-TW: 匯入 Arke 設定
-  zh-CN: 导入 Arke 设置
-  de: Als Arke-Einstellungen importieren
-  es: Importar como configuración de Arke
-  pt-BR: Importar como configurações do Arke
-  ja: Arke の設定としてインポート
-  ru: "Импортировать как параметры Arke"
-  fr: "Importer comme paramètres d'Arke"
-  ko: "Arke 설정으로 가져오기"
-  th: "นำเข้าเป็นการตั้งค่าของ Arke"
-  vi: Nhập làm cài đặt Arke
-  it: Importa come impostazioni di Arke
-  pl: Importuj jako ustawienia Arke
-  uk: Імпортувати як налаштування Arke
-  sk: Importovať ako nastavenia Arke
-  cs: Importovat jako nastavení Arke
+  en: Import as Linza settings
+  zh-TW: 匯入 Linza 設定
+  zh-CN: 导入 Linza 设置
+  de: Als Linza-Einstellungen importieren
+  es: Importar como configuración de Linza
+  pt-BR: Importar como configurações do Linza
+  ja: Linza の設定としてインポート
+  ru: "Импортировать как параметры Linza"
+  fr: "Importer comme paramètres de Linza"
+  ko: "Linza 설정으로 가져오기"
+  th: "นำเข้าเป็นการตั้งค่าของ Linza"
+  vi: Nhập làm cài đặt Linza
+  it: Importa come impostazioni di Linza
+  pl: Importuj jako ustawienia Linza
+  uk: Імпортувати як налаштування Linza
+  sk: Importovať ako nastavenia Linza
+  cs: Importovat jako nastavení Linza
 openwith.title:
   en: Open with
   zh-TW: 「以…開啟」的程式
@@ -2352,59 +2352,59 @@ tray.open:
   sk: Nové okno
   cs: Nové okno
 tray.takeover:
-  en: Open folders in Arke
-  zh-TW: 用 Arke 開啟資料夾
-  zh-CN: 用 Arke 打开文件夹
-  de: Ordner in Arke öffnen
-  es: Abrir carpetas en Arke
-  pt-BR: Abrir pastas no Arke
-  ja: フォルダーを Arke で開く
-  ru: "Открывать папки в Arke"
-  fr: "Ouvrir les dossiers dans Arke"
-  ko: "Arke에서 폴더 열기"
-  th: "เปิดโฟลเดอร์ใน Arke"
-  vi: Mở thư mục bằng Arke
-  it: Apri le cartelle in Arke
-  pl: Otwieraj foldery w Arke
-  uk: Відкривати папки в Arke
-  sk: Otvárať priečinky v Arke
-  cs: Otevírat složky v Arke
+  en: Open folders in Linza
+  zh-TW: 用 Linza 開啟資料夾
+  zh-CN: 用 Linza 打开文件夹
+  de: Ordner in Linza öffnen
+  es: Abrir carpetas en Linza
+  pt-BR: Abrir pastas no Linza
+  ja: フォルダーを Linza で開く
+  ru: "Открывать папки в Linza"
+  fr: "Ouvrir les dossiers dans Linza"
+  ko: "Linza에서 폴더 열기"
+  th: "เปิดโฟลเดอร์ใน Linza"
+  vi: Mở thư mục bằng Linza
+  it: Apri le cartelle in Linza
+  pl: Otwieraj foldery w Linza
+  uk: Відкривати папки в Linza
+  sk: Otvárať priečinky v Linza
+  cs: Otevírat složky v Linza
 tray.quit:
-  en: Quit Arke
-  zh-TW: 結束 Arke
-  zh-CN: 退出 Arke
-  de: Arke beenden
-  es: Salir de Arke
-  pt-BR: Sair do Arke
-  ja: Arke を終了
-  ru: "Выйти из Arke"
-  fr: "Quitter Arke"
-  ko: "Arke 종료"
-  th: "ออกจาก Arke"
-  vi: Thoát Arke
-  it: Esci da Arke
-  pl: Zakończ Arke
-  uk: Вийти з Arke
-  sk: Ukončiť Arke
-  cs: Ukončit Arke
+  en: Quit Linza
+  zh-TW: 結束 Linza
+  zh-CN: 退出 Linza
+  de: Linza beenden
+  es: Salir de Linza
+  pt-BR: Sair do Linza
+  ja: Linza を終了
+  ru: "Выйти из Linza"
+  fr: "Quitter Linza"
+  ko: "Linza 종료"
+  th: "ออกจาก Linza"
+  vi: Thoát Linza
+  it: Esci da Linza
+  pl: Zakończ Linza
+  uk: Вийти з Linza
+  sk: Ukončiť Linza
+  cs: Ukončit Linza
 tray.update:
-  en: "Update to Arke %{version}"
-  zh-TW: "更新到 Arke %{version}"
-  zh-CN: "更新到 Arke %{version}"
-  de: Auf Arke %{version} aktualisieren
-  es: Actualizar a Arke %{version}
-  pt-BR: Atualizar para o Arke %{version}
-  ja: Arke %{version} に更新
-  ru: "Обновить до Arke %{version}"
-  fr: "Mettre à jour vers Arke %{version}"
-  ko: "Arke %{version}(으)로 업데이트"
-  th: "อัปเดตเป็น Arke %{version}"
-  vi: Cập nhật lên Arke %{version}
-  it: Aggiorna ad Arke %{version}
-  pl: Zaktualizuj do Arke %{version}
-  uk: Оновити до Arke %{version}
-  sk: Aktualizovať na Arke %{version}
-  cs: Aktualizovat na Arke %{version}
+  en: "Update to Linza %{version}"
+  zh-TW: "更新到 Linza %{version}"
+  zh-CN: "更新到 Linza %{version}"
+  de: Auf Linza %{version} aktualisieren
+  es: Actualizar a Linza %{version}
+  pt-BR: Atualizar para o Linza %{version}
+  ja: Linza %{version} に更新
+  ru: "Обновить до Linza %{version}"
+  fr: "Mettre à jour vers Linza %{version}"
+  ko: "Linza %{version}(으)로 업데이트"
+  th: "อัปเดตเป็น Linza %{version}"
+  vi: Cập nhật lên Linza %{version}
+  it: Aggiorna ad Linza %{version}
+  pl: Zaktualizuj do Linza %{version}
+  uk: Оновити до Linza %{version}
+  sk: Aktualizovať na Linza %{version}
+  cs: Aktualizovat na Linza %{version}
 menu.host_blocked:
   en: "The Windows menu was blocked (usually by antivirus)"
   zh-TW: "Windows 選單遭到封鎖（通常是防毒軟體）"
@@ -3329,7 +3329,7 @@ menu.add_to_shelf:
   uk: Додати на полицю
   sk: Pridať na odkladaciu policu
   cs: Přidat do odkládací police
-# ─── Access keys of Arke's own context menus: the letter only, in every language. The key is the
+# ─── Access keys of Linza's own context menus: the letter only, in every language. The key is the
 # first such letter in the matching menu.* label (the key names are in the access_tests of
 # explorer/menu/access.rs); Chinese and Japanese write it after the text, as "(C)". "-" is no key.
 # Within one menu level every letter must differ (a unit test checks it for each language).

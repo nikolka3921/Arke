@@ -1814,23 +1814,23 @@ workspaces.auto:
   sk: "Automaticky si pamätať karty"
   cs: "Automaticky si pamatovat karty"
 workspaces.open_first:
-  en: "Open first when Arke starts"
-  zh-TW: "開啟 Arke 時先開這個"
-  zh-CN: "打开 Arke 时先开这个"
-  de: "Beim Start von Arke zuerst öffnen"
-  es: "Abrir primero al iniciar Arke"
-  pt-BR: "Abrir primeiro ao iniciar o Arke"
-  ja: "Arke の起動時に最初に開く"
-  ru: "Открывать первой при запуске Arke"
-  fr: "Ouvrir en premier au démarrage d’Arke"
-  ko: "Arke 시작 시 먼저 열기"
-  th: "เปิดก่อนเมื่อ Arke เริ่มทำงาน"
-  vi: "Mở đầu tiên khi Arke khởi động"
-  it: "Apri per prima all’avvio di Arke"
-  pl: "Otwieraj jako pierwszy po uruchomieniu Arke"
-  uk: "Відкривати першою під час запуску Arke"
-  sk: "Otvoriť ako prvý pri spustení Arke"
-  cs: "Otevřít jako první při spuštění Arke"
+  en: "Open first when Linza starts"
+  zh-TW: "開啟 Linza 時先開這個"
+  zh-CN: "打开 Linza 时先开这个"
+  de: "Beim Start von Linza zuerst öffnen"
+  es: "Abrir primero al iniciar Linza"
+  pt-BR: "Abrir primeiro ao iniciar o Linza"
+  ja: "Linza の起動時に最初に開く"
+  ru: "Открывать первой при запуске Linza"
+  fr: "Ouvrir en premier au démarrage de Linza"
+  ko: "Linza 시작 시 먼저 열기"
+  th: "เปิดก่อนเมื่อ Linza เริ่มทำงาน"
+  vi: "Mở đầu tiên khi Linza khởi động"
+  it: "Apri per prima all’avvio di Linza"
+  pl: "Otwieraj jako pierwszy po uruchomieniu Linza"
+  uk: "Відкривати першою під час запуску Linza"
+  sk: "Otvoriť ako prvý pri spustení Linza"
+  cs: "Otevřít jako první při spuštění Linza"
 workspaces.delete_this:
   en: "Delete workspace"
   zh-TW: "刪除工作區"
@@ -3042,59 +3042,59 @@ cmd.open_setup_guide:
   sk: Uvítacia stránka
   cs: Uvítací stránka
 cmd.toggle_takeover:
-  en: Turn “Open folders in Arke” on or off
-  zh-TW: 開啟或關閉「用 Arke 開啟資料夾」
-  zh-CN: 开启或关闭“用 Arke 打开文件夹”
-  de: „Ordner in Arke öffnen“ ein- oder ausschalten
-  es: Activar o desactivar “Abrir carpetas en Arke”
-  pt-BR: Ativar ou desativar “Abrir pastas no Arke”
-  ja: 「フォルダーを Arke で開く」のオン/オフを切り替え
-  ru: Включить или выключить «Открывать папки в Arke»
-  fr: Activer ou désactiver « Ouvrir les dossiers dans Arke »
-  ko: "\"Arke에서 폴더 열기\" 켜기/끄기"
-  th: เปิดหรือปิด “เปิดโฟลเดอร์ใน Arke”
-  vi: Bật hoặc tắt “Mở thư mục bằng Arke”
-  it: Attiva o disattiva «Apri le cartelle in Arke»
-  pl: Włącz lub wyłącz „Otwieraj foldery w Arke”
-  uk: Увімкнути або вимкнути «Відкривати папки в Arke»
-  sk: Zapnúť alebo vypnúť „Otvárať priečinky v Arke“
-  cs: Zapnout nebo vypnout „Otevírat složky v Arke“
+  en: Turn “Open folders in Linza” on or off
+  zh-TW: 開啟或關閉「用 Linza 開啟資料夾」
+  zh-CN: 开启或关闭“用 Linza 打开文件夹”
+  de: „Ordner in Linza öffnen“ ein- oder ausschalten
+  es: Activar o desactivar “Abrir carpetas en Linza”
+  pt-BR: Ativar ou desativar “Abrir pastas no Linza”
+  ja: 「フォルダーを Linza で開く」のオン/オフを切り替え
+  ru: Включить или выключить «Открывать папки в Linza»
+  fr: Activer ou désactiver « Ouvrir les dossiers dans Linza »
+  ko: "\"Linza에서 폴더 열기\" 켜기/끄기"
+  th: เปิดหรือปิด “เปิดโฟลเดอร์ใน Linza”
+  vi: Bật hoặc tắt “Mở thư mục bằng Linza”
+  it: Attiva o disattiva «Apri le cartelle in Linza»
+  pl: Włącz lub wyłącz „Otwieraj foldery w Linza”
+  uk: Увімкнути або вимкнути «Відкривати папки в Linza»
+  sk: Zapnúť alebo vypnúť „Otvárať priečinky v Linza“
+  cs: Zapnout nebo vypnout „Otevírat složky v Linza“
 takeover.now:
-  en: "Open folders in Arke: %{state}"
-  zh-TW: "用 Arke 開啟資料夾：%{state}"
-  zh-CN: "用 Arke 打开文件夹：%{state}"
-  de: "Ordner in Arke öffnen: %{state}"
-  es: "Abrir carpetas en Arke: %{state}"
-  pt-BR: "Abrir pastas no Arke: %{state}"
-  ja: "フォルダーを Arke で開く: %{state}"
-  ru: "Открывать папки в Arke: %{state}"
-  fr: "Ouvrir les dossiers dans Arke : %{state}"
-  ko: "Arke에서 폴더 열기: %{state}"
-  th: "เปิดโฟลเดอร์ใน Arke: %{state}"
-  vi: "Mở thư mục bằng Arke: %{state}"
-  it: "Apri le cartelle in Arke: %{state}"
-  pl: "Otwieraj foldery w Arke: %{state}"
-  uk: "Відкривати папки в Arke: %{state}"
-  sk: "Otvárať priečinky v Arke: %{state}"
-  cs: "Otevírat složky v Arke: %{state}"
+  en: "Open folders in Linza: %{state}"
+  zh-TW: "用 Linza 開啟資料夾：%{state}"
+  zh-CN: "用 Linza 打开文件夹：%{state}"
+  de: "Ordner in Linza öffnen: %{state}"
+  es: "Abrir carpetas en Linza: %{state}"
+  pt-BR: "Abrir pastas no Linza: %{state}"
+  ja: "フォルダーを Linza で開く: %{state}"
+  ru: "Открывать папки в Linza: %{state}"
+  fr: "Ouvrir les dossiers dans Linza : %{state}"
+  ko: "Linza에서 폴더 열기: %{state}"
+  th: "เปิดโฟลเดอร์ใน Linza: %{state}"
+  vi: "Mở thư mục bằng Linza: %{state}"
+  it: "Apri le cartelle in Linza: %{state}"
+  pl: "Otwieraj foldery w Linza: %{state}"
+  uk: "Відкривати папки в Linza: %{state}"
+  sk: "Otvárať priečinky v Linza: %{state}"
+  cs: "Otevírat složky v Linza: %{state}"
 cmd.quit:
-  en: Quit Arke
-  zh-TW: 結束 Arke
-  zh-CN: 退出 Arke
-  de: Arke beenden
-  es: Salir de Arke
-  pt-BR: Sair do Arke
-  ja: Arke を終了
-  ru: Выйти из Arke
-  fr: Quitter Arke
-  ko: Arke 종료
-  th: ออกจาก Arke
-  vi: Thoát Arke
-  it: Esci da Arke
-  pl: Zakończ Arke
-  uk: Вийти з Arke
-  sk: Ukončiť Arke
-  cs: Ukončit Arke
+  en: Quit Linza
+  zh-TW: 結束 Linza
+  zh-CN: 退出 Linza
+  de: Linza beenden
+  es: Salir de Linza
+  pt-BR: Sair do Linza
+  ja: Linza を終了
+  ru: Выйти из Linza
+  fr: Quitter Linza
+  ko: Linza 종료
+  th: ออกจาก Linza
+  vi: Thoát Linza
+  it: Esci da Linza
+  pl: Zakończ Linza
+  uk: Вийти з Linza
+  sk: Ukončiť Linza
+  cs: Ukončit Linza
 cmd.edit_layout:
   en: Edit layout
   zh-TW: 編輯版面
@@ -3366,23 +3366,23 @@ cmd.focus_computer_search:
   sk: Hľadať v tomto počítači
   cs: Hledat v tomto počítači
 cmd.global_search:
-  en: Bring Arke forward and search this PC
-  zh-TW: 叫出 Arke 並搜尋這台電腦
-  zh-CN: 调出 Arke 并搜索这台电脑
-  de: Arke nach vorn holen und diesen PC durchsuchen
-  es: Traer Arke al frente y buscar en este equipo
-  pt-BR: Trazer o Arke para a frente e pesquisar neste computador
-  ja: Arke を前面に出して PC を検索
-  ru: "Вывести Arke на передний план и искать на этом компьютере"
-  fr: "Mettre Arke au premier plan et rechercher dans ce PC"
-  ko: "Arke를 앞으로 가져와 내 PC 검색"
-  th: "นำ Arke มาด้านหน้าและค้นหาพีซีเครื่องนี้"
-  vi: Đưa Arke lên trước và tìm kiếm trong PC này
-  it: Porta Arke in primo piano e cerca in Questo PC
-  pl: Przywołaj Arke i szukaj na tym komputerze
-  uk: Показати Arke й шукати на цьому ПК
-  sk: Preniesť Arke do popredia a hľadať v tomto počítači
-  cs: Přenést Arke do popředí a hledat v tomto počítači
+  en: Bring Linza forward and search this PC
+  zh-TW: 叫出 Linza 並搜尋這台電腦
+  zh-CN: 调出 Linza 并搜索这台电脑
+  de: Linza nach vorn holen und diesen PC durchsuchen
+  es: Traer Linza al frente y buscar en este equipo
+  pt-BR: Trazer o Linza para a frente e pesquisar neste computador
+  ja: Linza を前面に出して PC を検索
+  ru: "Вывести Linza на передний план и искать на этом компьютере"
+  fr: "Mettre Linza au premier plan et rechercher dans ce PC"
+  ko: "Linza를 앞으로 가져와 내 PC 검색"
+  th: "นำ Linza มาด้านหน้าและค้นหาพีซีเครื่องนี้"
+  vi: Đưa Linza lên trước và tìm kiếm trong PC này
+  it: Porta Linza in primo piano e cerca in Questo PC
+  pl: Przywołaj Linza i szukaj na tym komputerze
+  uk: Показати Linza й шукати на цьому ПК
+  sk: Preniesť Linza do popredia a hľadať v tomto počítači
+  cs: Přenést Linza do popředí a hledat v tomto počítači
 cmd.refresh:
   en: Refresh
   zh-TW: 重新整理
