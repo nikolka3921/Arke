@@ -1226,8 +1226,24 @@ impl PlatformWindow for WindowsWindow {
     }
 
     fn set_background_appearance(&self, background_appearance: WindowBackgroundAppearance) {
-        self.state.background_appearance.set(background_appearance);
+        // Arke: the two ways to ask for a backdrop are independent, so the one the window had is
+        // taken away when it changes to the other, or both would show.
+        let before = self.state.background_appearance.replace(background_appearance);
         let hwnd = self.0.hwnd;
+        let from_dwm = |appearance| {
+            matches!(
+                appearance,
+                WindowBackgroundAppearance::MicaBackdrop
+                    | WindowBackgroundAppearance::MicaAltBackdrop
+                    | WindowBackgroundAppearance::AcrylicBackdrop
+            )
+        };
+        match (from_dwm(before), from_dwm(background_appearance)) {
+            // DWMSBT_NONE
+            (true, false) => dwm_set_window_composition_attribute(hwnd, 1),
+            (false, true) => set_window_composition_attribute(hwnd, None, 0),
+            _ => {}
+        }
 
         // using Dwm APIs for Mica and MicaAlt backdrops.
         // others follow the set_window_composition_attribute approach

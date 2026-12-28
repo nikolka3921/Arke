@@ -16,7 +16,6 @@ use gpui::{
 use super::{Properties, leaf, sc};
 use crate::explorer::Services;
 use crate::settings::{KeepsUnknownKeys, PropertiesPlace, SettingsStore};
-use crate::theme;
 
 /// Window width and the height it starts with; it then grows to fit what is shown, up to the
 /// height of the screen (only what does not fit on the screen scrolls).
@@ -51,6 +50,8 @@ pub(crate) fn open(
             .ok()
     });
     let bounds = start_bounds(source.as_ref(), cx);
+    let look = crate::settings::SettingsStore::global(cx);
+    let window_background = crate::workspace::window_backdrop(&look.read(cx).settings);
     let opened = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -67,11 +68,7 @@ pub(crate) fn open(
             focus: true,
             app_id: crate::app_windows::window_app_id(),
             window_min_size: Some(size(px(sc(MIN_WIDTH)), px(sc(MIN_HEIGHT)))),
-            window_background: if theme::mica() {
-                gpui::WindowBackgroundAppearance::MicaBackdrop
-            } else {
-                gpui::WindowBackgroundAppearance::Opaque
-            },
+            window_background,
             ..Default::default()
         },
         move |window, cx| {

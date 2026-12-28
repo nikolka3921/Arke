@@ -1370,7 +1370,7 @@ impl Render for Sidebar {
                     .left(theme::paper_gap())
                     .right(theme::paper_gap())
                     .rounded(theme::r_glass())
-                    .glass_bar()
+                    .glass_sidebar()
             }))
             .when(collapsed, |d| d.child(self.render_rail(window, cx)))
             .children(self.render_peek(cx))

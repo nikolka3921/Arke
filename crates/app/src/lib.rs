@@ -426,6 +426,8 @@ fn app_main(mut args: Args) {
     platform::sys::refresh_ui_settings();
     rust_i18n::set_locale(&platform::sys::ui_locale());
     theme::set_mica_available(use_mica());
+    // Windows of glass: any Windows shows the desktop behind a window that asks for it.
+    theme::set_clear_windows(cfg!(windows) && std::env::var_os("ARKE_NO_MICA").is_none());
     // On Linux this reads the package's marker file once; the settings page asks while it draws.
     let _ = update::package_manager();
     // From here any filesystem call on this thread trips a debug assertion.

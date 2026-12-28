@@ -238,6 +238,7 @@ pub(crate) struct SettingsPanel {
     slider_drag: Rc<Cell<bool>>,
     /// The same for the glass sliders, on the page with the background's: one of its own each, or
     /// a drag would move another slider.
+    glass_transparency_drag: Rc<Cell<bool>>,
     glass_blur_drag: Rc<Cell<bool>>,
     glass_distortion_drag: Rc<Cell<bool>>,
     /// The details columns' labels while one is dragged or moved by key (#2229).
@@ -940,6 +941,7 @@ impl SettingsPanel {
             dropdown_window,
             backdrop: None,
             slider_drag: Rc::default(),
+            glass_transparency_drag: Rc::default(),
             glass_blur_drag: Rc::default(),
             glass_distortion_drag: Rc::default(),
             column_moves: sorting::ColumnMoves::default(),

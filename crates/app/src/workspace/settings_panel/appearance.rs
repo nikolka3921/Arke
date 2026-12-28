@@ -126,9 +126,14 @@ pub(super) fn material_options() -> [(Material, Cow<'static, str>); 4] {
     ]
 }
 
-/// Whether the material is shown: on Windows 11 only. Without it the tint is the card's own row.
+/// Whether the material is shown: on Windows 11 only, and not while the window is glass instead. Without it the tint is the card's own row.
 pub(super) fn material_shown(_: &Page<'_>) -> bool {
-    theme::mica_available()
+    theme::mica_available() && theme::clarity().is_none()
+}
+
+/// Whether windows can be glass, so that how clear it is has a use.
+pub(super) fn transparency_shown(_: &Page<'_>) -> bool {
+    theme::clear_windows()
 }
 
 /// The window background card: the material of the sidebar and the top bar, with the tint as the
@@ -920,6 +925,18 @@ pub(super) fn glass(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement 
         t!("settings.glass"),
         Some(t!("settings.glass_desc")),
         super::rows::switch("glass", p.s.glass, |st| st.glass = !st.glass),
+    )
+}
+
+/// How much of what is behind the window glass lets through.
+pub(super) fn glass_transparency(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    glass_line(
+        p,
+        "glass-transparency",
+        t!("settings.glass_transparency"),
+        p.s.glass_transparency,
+        |st| &mut st.glass_transparency,
+        &p.panel.glass_transparency_drag,
     )
 }
 

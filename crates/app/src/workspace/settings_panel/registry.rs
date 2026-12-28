@@ -672,6 +672,19 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["liquid glass", "transparency", "blur"])
     .holds(on_off!(glass)),
     Row::new(
+        (P::Appearance, G::Colors, 53),
+        "glass-transparency",
+        "settings.glass_transparency",
+        appearance::glass_transparency,
+    )
+    .sub()
+    .when(appearance::transparency_shown)
+    .words(&["liquid glass", "opacity", "see through"])
+    .holds(plain!(glass_transparency, |s| Cow::Owned(format!(
+        "{}%",
+        s.glass_transparency
+    )))),
+    Row::new(
         (P::Appearance, G::Colors, 54),
         "glass-blur",
         "settings.glass_blur",

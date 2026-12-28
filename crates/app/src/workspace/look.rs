@@ -92,24 +92,42 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
         look.glass
             .then_some((look.glass_blur, look.glass_distortion)),
     );
+    theme::set_glass_clarity(look.glass.then_some(look.glass_transparency));
     // Material follows the setting; machines without Mica always get solid (Acrylic included).
     theme::set_mica(look.material != crate::settings::Material::Solid);
     theme::set_acrylic(look.material == crate::settings::Material::Acrylic);
-    window.set_background_appearance(if theme::mica() {
-        match look.material {
-            crate::settings::Material::MicaAlt => gpui::WindowBackgroundAppearance::MicaAltBackdrop,
-            crate::settings::Material::Acrylic => gpui::WindowBackgroundAppearance::AcrylicBackdrop,
-            crate::settings::Material::Mica | crate::settings::Material::Solid => {
-                gpui::WindowBackgroundAppearance::MicaBackdrop
-            }
-        }
-    } else {
-        gpui::WindowBackgroundAppearance::Opaque
-    });
+    window.set_background_appearance(window_backdrop(&look));
     if theme::mica()
         && let Some(hwnd) = Explorer::owner_from(window)
     {
         crate::platform::sys::set_dark_frame(hwnd, dark);
+    }
+}
+
+/// Below this much blur, in percent, the desktop shows sharp through a window of glass: Windows
+/// blurs it by a fixed amount or not at all.
+const DESKTOP_BLUR_FROM: u8 = 10;
+
+/// What Windows draws behind a window, for the look last applied.
+pub(crate) fn window_backdrop(
+    look: &crate::settings::Settings,
+) -> gpui::WindowBackgroundAppearance {
+    use crate::settings::Material;
+    use gpui::WindowBackgroundAppearance as Backdrop;
+    if !theme::mica() {
+        Backdrop::Opaque
+    } else if theme::clarity().is_some() {
+        if look.glass_blur < DESKTOP_BLUR_FROM {
+            Backdrop::Transparent
+        } else {
+            Backdrop::Blurred
+        }
+    } else {
+        match look.material {
+            Material::MicaAlt => Backdrop::MicaAltBackdrop,
+            Material::Acrylic => Backdrop::AcrylicBackdrop,
+            Material::Mica | Material::Solid => Backdrop::MicaBackdrop,
+        }
     }
 }
 
