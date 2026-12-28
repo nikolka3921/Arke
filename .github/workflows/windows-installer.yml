@@ -72,6 +72,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Linza ${TAG#linza-v}" \
-            --notes "Linza is a modified version of [Arke](https://github.com/Koimsurai/Arke) with liquid glass. It is not made or supported by Koimsurai."
+          # Made by hand on GitHub, the release is there before its installer.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" out/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "Linza ${TAG#linza-v}" \
+              --notes "Linza is a modified version of [Arke](https://github.com/Koimsurai/Arke) with liquid glass. It is not made or supported by Koimsurai."
+          fi
