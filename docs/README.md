@@ -28,5 +28,6 @@ Start with the [README](../README.md); these pages go into more detail.
 | --- | --- |
 | [Architecture](architecture.md) | How the crates are split and the rules that keep them apart |
 | [Design rules](design.md) | Colors, sizes, motion, focus and wording, as the code has them |
+| [Liquid Glass mockup](liquid-glass/README.md) | A design draft for a glass look; not in the app yet |
 | [Welcome page presets](onboarding-presets.md) | What each way of working offered on the welcome page sets, and where that comes from |
 | [Benchmarks](benchmarks.md) | How the README's performance numbers were measured |
