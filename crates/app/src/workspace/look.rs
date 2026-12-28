@@ -106,7 +106,7 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
 
 /// Below this much blur, in percent, the desktop shows sharp through a window of glass: Windows
 /// blurs it by a fixed amount or not at all.
-const DESKTOP_BLUR_FROM: u8 = 10;
+const DESKTOP_BLUR_FROM: u8 = 25;
 
 /// What Windows draws behind a window, for the look last applied.
 pub(crate) fn window_backdrop(

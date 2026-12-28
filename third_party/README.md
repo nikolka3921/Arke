@@ -967,6 +967,9 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
 - `src/glass.hlsl`, `src/directx_renderer/glass.rs`, `src/directx_renderer.rs`, `build.rs`: draws
   gpui-pre's panes of glass. The frame so far is copied, blurred at a reduced size in two passes
   and drawn through the pane's shape. Tests: `directx_renderer::glass` (on WARP).
+- `src/window.rs` `set_background_appearance`: Mica and Acrylic (`DWMWA_SYSTEMBACKDROP_TYPE`) and the
+  plain or blurred transparency (`SetWindowCompositionAttribute`) replace each other. Upstream left
+  the one a window had on when it changed to the other.
 
 ## accesskit_windows 0.34.0
 

@@ -1882,7 +1882,16 @@ pub fn glass(kind: Glass) -> Option<gpui::GlassStyle> {
             Glass::Bar | Glass::Sidebar => 0.,
             Glass::Panel => 0.97,
         },
-        rim: alpha(hex(0xffffff), if dark { 0.26 } else { 0.95 }).into(),
+        rim: alpha(
+            hex(0xffffff),
+            if dark {
+                // Brighter on a window that shows the desktop, whose colors a faint edge gets lost in.
+                0.26 + 0.24 * clarity().unwrap_or(0.)
+            } else {
+                0.95
+            },
+        )
+        .into(),
         rim_width: px(1.),
         shadow: alpha(p().veil, shadow).into(),
         shadow_blur: px(shadow_blur),
