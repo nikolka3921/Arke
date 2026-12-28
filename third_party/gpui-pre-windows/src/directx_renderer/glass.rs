@@ -76,7 +76,7 @@ impl GlassPipeline {
         Ok(())
     }
 
-    /// Draws one pane over `render_target`. Leaves `frame_target` bound; the caller sets the
+    /// Draws one pane over `render_target`. Leaves `frame_target` and `depth` bound; the caller sets the
     /// viewport again.
     pub(super) fn draw(
         &self,
@@ -140,7 +140,9 @@ impl GlassPipeline {
         }
 
         unsafe {
-            device_context.OMSetRenderTargets(Some(slice::from_ref(frame_target)), depth);
+            // Without the depth buffer: only what is under the pane has been drawn so far, and at
+            // the depth of the pass, 0, no pixel would pass the test.
+            device_context.OMSetRenderTargets(Some(slice::from_ref(frame_target)), None);
             device_context.RSSetViewports(Some(slice::from_ref(&frame_viewport)));
         }
         draw_pass(
@@ -149,6 +151,7 @@ impl GlassPipeline {
             &textures.copy_view,
             &first.view,
         );
+        unsafe { device_context.OMSetRenderTargets(Some(slice::from_ref(frame_target)), depth) };
         Ok(())
     }
 }
@@ -249,7 +252,11 @@ mod tests {
             return Ok(None);
         };
         let context = unsafe { device.GetImmediateContext() }?;
-        let (frame, _) = create_texture(&device, SIZE, D3D11_BIND_RENDER_TARGET.0)?;
+        let (frame, _) = create_texture(
+            &device,
+            SIZE,
+            D3D11_BIND_SHADER_RESOURCE.0 | D3D11_BIND_RENDER_TARGET.0,
+        )?;
         let mut target = None;
         unsafe { device.CreateRenderTargetView(&frame, None, Some(&mut target)) }?;
         let view = target.clone().context("no render target view")?;
@@ -266,6 +273,10 @@ mod tests {
         }
         set_rasterizer_state(&device, &context)?;
         let viewport = set_viewport(&context, 64.0, 64.0);
+        // As in a frame with opaque rectangles, whose depth buffer starts at 0.
+        let (_, depth) = create_depth_stencil_texture_and_view(&device, SIZE.width, SIZE.height)?;
+        let depth = depth.context("no depth stencil view")?;
+        unsafe { context.ClearDepthStencilView(&depth, D3D11_CLEAR_DEPTH.0, 0.0, 0) };
         let globals = DirectXGlobalElements::new(&device)?;
 
         let bounds = Bounds {
@@ -291,7 +302,7 @@ mod tests {
             &context,
             &frame,
             &target,
-            None,
+            Some(&depth),
             viewport,
             &globals.sampler,
             &plan,
