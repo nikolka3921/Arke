@@ -36,6 +36,7 @@ mod element;
 mod elements;
 mod executor;
 mod geometry;
+mod glass;
 mod gestures;
 mod global;
 mod input;
@@ -123,6 +124,7 @@ pub use element::*;
 pub use elements::*;
 pub use executor::*;
 pub use geometry::*;
+pub use glass::*;
 pub use gestures::*;
 pub use global::*;
 pub use gpui_macros::{

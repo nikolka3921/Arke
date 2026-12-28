@@ -5,9 +5,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, HitboxId, Hsla,
-    NativeViewId, Path, PathTiles, Pixels, Point, Radians, ScaledPixels, Size, TimedTransformation,
-    bounds_tree::BoundsTree,
+    AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, Glass, HitboxId,
+    Hsla, NativeViewId, Path, PathTiles, Pixels, Point, Radians, ScaledPixels, Size,
+    TimedTransformation, bounds_tree::BoundsTree,
 };
 use smallvec::SmallVec;
 use std::{
@@ -45,6 +45,7 @@ struct Layer {
     max_shared_kind: PrimitiveKind,
     /// Whether a native view was painted in the layer, which then can't be
     /// drawn as one: what was painted after the view has to cover it.
+    /// Arke: or a pane of glass, which shows what was painted before it.
     has_native_view: bool,
 }
 
@@ -64,6 +65,8 @@ pub struct Scene {
     pub polychrome_sprites: Vec<PolychromeSprite>,
     pub surfaces: Vec<PaintSurface>,
     pub native_views: Vec<PaintNativeView>,
+    /// Arke: panes of glass.
+    pub glasses: Vec<Glass>,
     animations: Vec<SpriteAnimation>,
 }
 
@@ -83,6 +86,7 @@ impl Scene {
         self.polychrome_sprites.clear();
         self.surfaces.clear();
         self.native_views.clear();
+        self.glasses.clear();
         self.animations.clear();
     }
 
@@ -138,7 +142,7 @@ impl Scene {
             primitives: SmallVec::new(),
             bounds: Bounds::default(),
             max_kind: PrimitiveKind::Shadow,
-            max_shared_kind: PrimitiveKind::NativeView,
+            max_shared_kind: PrimitiveKind::Glass,
             has_native_view: false,
         });
         self.paint_operations.push(PaintOperation::StartLayer);
@@ -186,7 +190,7 @@ impl Scene {
                 continue;
             };
             let primitive = primitive.clone();
-            if primitive.kind() == PrimitiveKind::NativeView {
+            if primitive.kind().splits_layer() {
                 self.insert_layer_part(std::mem::take(&mut part));
                 self.insert_layer_part(vec![primitive]);
             } else {
@@ -202,7 +206,7 @@ impl Scene {
         };
         let mut bounds = first.clipped_bounds();
         let mut max_kind = PrimitiveKind::Shadow;
-        let mut max_shared_kind = PrimitiveKind::NativeView;
+        let mut max_shared_kind = PrimitiveKind::Glass;
         for primitive in &primitives {
             let kind = primitive.kind();
             bounds = bounds.join(&primitive.clipped_bounds());
@@ -235,7 +239,7 @@ impl Scene {
             layer.bounds = layer.bounds.join(&clipped_bounds);
             layer.max_kind = layer.max_kind.max(kind);
             layer.max_shared_kind = layer.max_shared_kind.min(kind.max_shared_kind());
-            layer.has_native_view |= kind == PrimitiveKind::NativeView;
+            layer.has_native_view |= kind.splits_layer();
             let index = self.paint_operations.len();
             match layer.primitives.last_mut() {
                 Some(range) if range.end == index => range.end += 1,
@@ -280,6 +284,7 @@ impl Scene {
                 order,
                 ..native_view
             }),
+            Primitive::Glass(glass) => self.glasses.push(Glass { order, ..glass }),
         }
     }
 
@@ -323,6 +328,7 @@ impl Scene {
         self.native_views
             .sort_by_key(|native_view| native_view.order);
         self.keep_first_painted_native_views();
+        self.glasses.sort_by_key(|glass| glass.order);
 
         // Sorting moved the sprites, so animations learn where theirs ended up.
         if !self.animations.is_empty() {
@@ -389,7 +395,25 @@ impl Scene {
             surfaces_iter: self.surfaces.iter().peekable(),
             native_views_start: 0,
             native_views_iter: self.native_views.iter().peekable(),
+            glasses_start: 0,
+            glasses_iter: self.glasses.iter().peekable(),
         }
+    }
+}
+
+impl Scene {
+    /// Arke: the quads to draw in one opaque pass, from `start`, the first not drawn yet: up to the
+    /// next pane of glass, or all of them when none is left. The opaque pass draws ahead of
+    /// everything else, and a pane must not show what is painted over it. A frame without glass has
+    /// one pass, as upstream's.
+    pub fn opaque_pass(&self, start: usize, next_glass: usize) -> Range<usize> {
+        let end = self
+            .glasses
+            .get(next_glass)
+            .map_or(self.quads.len(), |glass| {
+                self.quads.partition_point(|quad| quad.order <= glass.order)
+            });
+        start..end.max(start)
     }
 }
 
@@ -463,6 +487,8 @@ pub(crate) enum PrimitiveKind {
     PolychromeSprite,
     Surface,
     NativeView,
+    /// Arke: last, so that a pane shows everything it shares an order with.
+    Glass,
 }
 
 impl PrimitiveKind {
@@ -479,6 +505,11 @@ impl PrimitiveKind {
             Self::PolychromeSprite => Self::SubpixelSprite,
             kind => kind,
         }
+    }
+
+    /// Arke: whether a layer is drawn in parts around a primitive of this kind.
+    fn splits_layer(self) -> bool {
+        matches!(self, Self::NativeView | Self::Glass)
     }
 }
 
@@ -500,6 +531,7 @@ pub enum Primitive {
     PolychromeSprite(PolychromeSprite),
     Surface(PaintSurface),
     NativeView(PaintNativeView),
+    Glass(Glass),
 }
 
 #[expect(missing_docs)]
@@ -515,6 +547,7 @@ impl Primitive {
             Primitive::PolychromeSprite(_) => PrimitiveKind::PolychromeSprite,
             Primitive::Surface(_) => PrimitiveKind::Surface,
             Primitive::NativeView(_) => PrimitiveKind::NativeView,
+            Primitive::Glass(_) => PrimitiveKind::Glass,
         }
     }
 
@@ -529,6 +562,7 @@ impl Primitive {
             Primitive::PolychromeSprite(sprite) => &sprite.bounds,
             Primitive::Surface(surface) => &surface.bounds,
             Primitive::NativeView(native_view) => &native_view.bounds,
+            Primitive::Glass(glass) => &glass.reach,
         }
     }
 
@@ -557,6 +591,7 @@ impl Primitive {
             Primitive::PolychromeSprite(sprite) => &sprite.content_mask,
             Primitive::Surface(surface) => &surface.content_mask,
             Primitive::NativeView(native_view) => &native_view.content_mask,
+            Primitive::Glass(glass) => &glass.content_mask,
         }
     }
 }
@@ -587,6 +622,8 @@ struct BatchIterator<'a> {
     surfaces_iter: Peekable<slice::Iter<'a, PaintSurface>>,
     native_views_start: usize,
     native_views_iter: Peekable<slice::Iter<'a, PaintNativeView>>,
+    glasses_start: usize,
+    glasses_iter: Peekable<slice::Iter<'a, Glass>>,
 }
 
 impl<'a> Iterator for BatchIterator<'a> {
@@ -628,6 +665,10 @@ impl<'a> Iterator for BatchIterator<'a> {
                     .peek()
                     .map(|native_view| native_view.order),
                 PrimitiveKind::NativeView,
+            ),
+            (
+                self.glasses_iter.peek().map(|glass| glass.order),
+                PrimitiveKind::Glass,
             ),
         ];
         orders_and_kinds.sort_by_key(|(order, kind)| (order.unwrap_or(u32::MAX), *kind));
@@ -790,6 +831,13 @@ impl<'a> Iterator for BatchIterator<'a> {
                     native_views_start..native_views_end,
                 ))
             }
+            // One at a time: each pane shows the ones before it.
+            PrimitiveKind::Glass => {
+                let glass = self.glasses_start;
+                self.glasses_iter.next();
+                self.glasses_start += 1;
+                Some(PrimitiveBatch::Glass(glass))
+            }
         }
     }
 }
@@ -823,6 +871,8 @@ pub enum PrimitiveBatch {
     },
     Surfaces(Range<usize>),
     NativeViews(Range<usize>),
+    /// Arke: one of [`Scene::glasses`].
+    Glass(usize),
 }
 
 impl PrimitiveBatch {
@@ -856,6 +906,7 @@ impl PrimitiveBatch {
             }
             Self::Surfaces(range) => format!("surfaces ({})", range.len()),
             Self::NativeViews(range) => format!("native views ({})", range.len()),
+            Self::Glass(index) => format!("glass {index}"),
         }
     }
 }
@@ -891,6 +942,12 @@ pub struct Underline {
     pub color: Hsla,
     pub thickness: ScaledPixels,
     pub wavy: PaddedBool32,
+}
+
+impl From<Glass> for Primitive {
+    fn from(glass: Glass) -> Self {
+        Primitive::Glass(glass)
+    }
 }
 
 impl From<Underline> for Primitive {

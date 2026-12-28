@@ -1,0 +1,676 @@
+Panes of glass: a primitive that shows what is under it blurred and bent at its edge.
+
+diff --git a/src/glass.rs b/src/glass.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5453bcbca6213a2e073fee1c511a65a89c3be6d3
+--- /dev/null
++++ b/src/glass.rs
+@@ -0,0 +1,286 @@
++//! Arke: panes of glass. A [`Glass`] shows what was painted before it, blurred and bent along its
++//! edge, under a tint, a rim of light and a shadow of its own.
++//!
++//! A renderer draws one in passes: it copies the part of the frame the pane can show, shrinks the
++//! copy, blurs it across and down, and draws the pane from both copies over the frame. This module
++//! works out what those passes need, so that every renderer draws the same glass.
++
++use schemars::JsonSchema;
++use serde::{Deserialize, Serialize};
++
++use crate::{Bounds, ContentMask, Corners, DrawOrder, Hsla, Pixels, Rgba, ScaledPixels, Size};
++
++/// How far a Gaussian reaches before what it adds can't be seen, in standard deviations.
++const BLUR_REACH: f32 = 3.0;
++/// The widest blur, in pixels of the shrunk copy, the blur passes are asked for.
++const WIDEST_SCRATCH_BLUR: f32 = 4.0;
++/// The most the copy is shrunk.
++const MOST_DOWNSAMPLE: u32 = 16;
++
++/// The look of a pane of glass. Lengths are in window pixels.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
++pub struct GlassStyle {
++    /// The standard deviation of the blur of what is behind the pane.
++    pub blur: Pixels,
++    /// The farthest the edge moves what is behind it.
++    pub refraction: Pixels,
++    /// How far in from the edge the pane bends what is behind it.
++    pub lens: Pixels,
++    /// How much of its color what is behind the pane keeps: 1 is all of it, more is more vivid.
++    pub saturation: f32,
++    /// Laid over what is behind the pane.
++    pub tint: Hsla,
++    /// How opaque the pane is, in the tint's color, where the window has nothing behind it: what is
++    /// behind the window can't be blurred, so a pane with text on it needs to cover it. From 0 to 1.
++    pub backing: f32,
++    /// The light along the edge, brightest at the top left and the bottom right.
++    pub rim: Hsla,
++    /// How wide that light is.
++    pub rim_width: Pixels,
++    /// The pane's shadow, drawn only outside it so that it doesn't darken the glass.
++    pub shadow: Hsla,
++    /// The standard deviation of the shadow's blur.
++    pub shadow_blur: Pixels,
++    /// How far below the pane its shadow falls.
++    pub shadow_offset: Pixels,
++}
++
++/// A pane of glass in a scene, in device pixels.
++#[derive(Debug, Copy, Clone)]
++#[repr(C)]
++#[expect(missing_docs)]
++pub struct Glass {
++    pub order: DrawOrder,
++    pub blur: ScaledPixels,
++    /// The pane.
++    pub bounds: Bounds<ScaledPixels>,
++    /// Everything the pane shows or draws on: the pane, its shadow and what its blur takes in.
++    pub reach: Bounds<ScaledPixels>,
++    pub content_mask: ContentMask<ScaledPixels>,
++    pub corner_radii: Corners<ScaledPixels>,
++    pub tint: Hsla,
++    pub rim: Hsla,
++    pub shadow: Hsla,
++    pub refraction: ScaledPixels,
++    pub lens: ScaledPixels,
++    pub saturation: f32,
++    pub rim_width: ScaledPixels,
++    pub shadow_blur: ScaledPixels,
++    pub shadow_offset: ScaledPixels,
++    pub opacity: f32,
++    pub backing: f32,
++    pub pad: u32, // align to 8 bytes
++}
++
++impl Glass {
++    /// A pane at `bounds`, drawn at `scale_factor` device pixels to a window pixel.
++    pub fn new(
++        bounds: Bounds<ScaledPixels>,
++        corner_radii: Corners<ScaledPixels>,
++        content_mask: ContentMask<ScaledPixels>,
++        style: &GlassStyle,
++        opacity: f32,
++        scale_factor: f32,
++    ) -> Self {
++        let mut glass = Self {
++            order: 0,
++            blur: style.blur.scale(scale_factor),
++            bounds,
++            reach: bounds,
++            content_mask,
++            corner_radii,
++            tint: style.tint,
++            rim: style.rim,
++            shadow: style.shadow,
++            refraction: style.refraction.scale(scale_factor),
++            lens: style.lens.scale(scale_factor),
++            saturation: style.saturation,
++            rim_width: style.rim_width.scale(scale_factor),
++            shadow_blur: style.shadow_blur.scale(scale_factor),
++            shadow_offset: style.shadow_offset.scale(scale_factor),
++            opacity,
++            backing: style.backing,
++            pad: 0,
++        };
++        let reach = glass.blur_reach().max(glass.shadow_reach());
++        glass.reach = bounds.dilate(ScaledPixels(reach));
++        glass
++    }
++
++    fn blur_reach(&self) -> f32 {
++        (self.blur.0 * BLUR_REACH).ceil()
++    }
++
++    fn shadow_reach(&self) -> f32 {
++        if self.shadow.a <= 0.0 {
++            return 0.0;
++        }
++        (self.shadow_blur.0 * BLUR_REACH + self.shadow_offset.0.abs()).ceil()
++    }
++}
++
++/// A rectangle of whole pixels, from its left and top edge up to its right and bottom edge.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++#[expect(missing_docs)]
++pub struct PixelRect {
++    pub left: u32,
++    pub top: u32,
++    pub right: u32,
++    pub bottom: u32,
++}
++
++impl PixelRect {
++    /// The whole pixels `bounds` touches within `limit`, if it touches any.
++    fn covering(bounds: Bounds<ScaledPixels>, limit: Size<u32>) -> Option<Self> {
++        let rect = Self {
++            left: bounds.left().0.max(0.0).floor() as u32,
++            top: bounds.top().0.max(0.0).floor() as u32,
++            right: (bounds.right().0.max(0.0).ceil() as u32).min(limit.width),
++            bottom: (bounds.bottom().0.max(0.0).ceil() as u32).min(limit.height),
++        };
++        (rect.left < rect.right && rect.top < rect.bottom).then_some(rect)
++    }
++
++    fn as_floats(self) -> [f32; 4] {
++        [self.left, self.top, self.right, self.bottom].map(|edge| edge as f32)
++    }
++
++    /// The smallest rectangle that holds both.
++    fn union(self, other: Self) -> Self {
++        Self {
++            left: self.left.min(other.left),
++            top: self.top.min(other.top),
++            right: self.right.max(other.right),
++            bottom: self.bottom.max(other.bottom),
++        }
++    }
++}
++
++/// What the shaders of a pane's passes read, laid out as they declare it. Colors are straight sRGB.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++#[repr(C, align(16))]
++#[expect(missing_docs)]
++pub struct GlassParams {
++    /// The pane: left, top, width, height.
++    pub shape: [f32; 4],
++    /// Top left, top right, bottom right, bottom left.
++    pub corner_radii: [f32; 4],
++    /// What the last pass draws: left, top, right, bottom.
++    pub target: [f32; 4],
++    /// What was copied of the frame: left, top, right, bottom.
++    pub region: [f32; 4],
++    pub tint: [f32; 4],
++    pub rim: [f32; 4],
++    pub shadow: [f32; 4],
++    pub frame_size: [f32; 2],
++    pub scratch_size: [f32; 2],
++    /// The standard deviation of the blur in pixels of the shrunk copy.
++    pub scratch_blur: f32,
++    /// How many pixels of the frame, across and down, make one of the shrunk copy.
++    pub downsample: f32,
++    /// How much of the blurred copy to show over the sharp one.
++    pub blur_mix: f32,
++    pub opacity: f32,
++    pub refraction: f32,
++    pub lens: f32,
++    pub saturation: f32,
++    pub rim_width: f32,
++    pub shadow_blur: f32,
++    pub shadow_offset: f32,
++    pub backing: f32,
++    pub pad: f32,
++}
++
++/// How to draw one pane in a frame.
++#[derive(Clone, Copy, Debug)]
++pub struct GlassPlan {
++    /// The part of the frame to copy before the first pass, to the same place in the copy.
++    pub copy: PixelRect,
++    /// Whether the blur passes are needed.
++    pub blurred: bool,
++    /// What the shaders read.
++    pub params: GlassParams,
++}
++
++impl GlassPlan {
++    /// The plan for `glass` in a frame of `frame_size`, or `None` when none of it shows.
++    pub fn new(glass: &Glass, frame_size: Size<u32>) -> Option<Self> {
++        let mask = glass.content_mask.bounds;
++        let shape = PixelRect::covering(glass.bounds.intersect(&mask), frame_size);
++        let shadow = glass.bounds.dilate(ScaledPixels(glass.shadow_reach()));
++        let target = PixelRect::covering(shadow.intersect(&mask), frame_size)?;
++        let sampled = shape.and_then(|_| {
++            let sampled = glass.bounds.dilate(ScaledPixels(glass.blur_reach()));
++            PixelRect::covering(sampled, frame_size)
++        });
++
++        let mut downsample = 2;
++        while glass.blur.0 / downsample as f32 > WIDEST_SCRATCH_BLUR && downsample < MOST_DOWNSAMPLE
++        {
++            downsample *= 2;
++        }
++        // A blur of less than this would only show the softness of the shrunk copy.
++        let blurred = glass.blur.0 >= 0.25 && sampled.is_some();
++        let scratch = scratch_size(frame_size);
++        let half_edge = glass.bounds.size.width.0.min(glass.bounds.size.height.0) / 2.0;
++        let max_radius = half_edge.max(0.0);
++        let radii = &glass.corner_radii;
++
++        Some(Self {
++            copy: sampled.map_or(target, |sampled| sampled.union(target)),
++            blurred,
++            params: GlassParams {
++                shape: [
++                    glass.bounds.origin.x.0,
++                    glass.bounds.origin.y.0,
++                    glass.bounds.size.width.0,
++                    glass.bounds.size.height.0,
++                ],
++                corner_radii: [
++                    radii.top_left,
++                    radii.top_right,
++                    radii.bottom_right,
++                    radii.bottom_left,
++                ]
++                .map(|radius| radius.0.min(max_radius)),
++                target: target.as_floats(),
++                region: sampled.unwrap_or(target).as_floats(),
++                tint: color(glass.tint),
++                rim: color(glass.rim),
++                shadow: color(glass.shadow),
++                frame_size: [frame_size.width as f32, frame_size.height as f32],
++                scratch_size: [scratch.width as f32, scratch.height as f32],
++                scratch_blur: glass.blur.0 / downsample as f32,
++                downsample: downsample as f32,
++                blur_mix: if blurred {
++                    (glass.blur.0 / 2.0).clamp(0.0, 1.0)
++                } else {
++                    0.0
++                },
++                opacity: glass.opacity.clamp(0.0, 1.0),
++                refraction: glass.refraction.0,
++                lens: glass.lens.0.min(half_edge).max(1.0),
++                saturation: glass.saturation,
++                rim_width: glass.rim_width.0,
++                shadow_blur: glass.shadow_blur.0,
++                shadow_offset: glass.shadow_offset.0,
++                backing: glass.backing.clamp(0.0, 1.0),
++                pad: 0.0,
++            },
++        })
++    }
++}
++
++/// The size of the two textures the blur passes draw to, for a frame of `frame_size`: the copy is
++/// always shrunk to at most half.
++pub fn scratch_size(frame_size: Size<u32>) -> Size<u32> {
++    Size {
++        width: frame_size.width.div_ceil(2).max(1),
++        height: frame_size.height.div_ceil(2).max(1),
++    }
++}
++
++fn color(color: Hsla) -> [f32; 4] {
++    let Rgba { r, g, b, a } = color.to_rgb();
++    [r, g, b, a]
++}
+diff --git a/src/gpui.rs b/src/gpui.rs
+index abd966d750a38c1c7a2bd2fde9cb2267640eafe2..5b29b860763a78708c5f10f889eac07e8992e086 100644
+--- a/src/gpui.rs
++++ b/src/gpui.rs
+@@ -36,6 +36,7 @@ mod element;
+ mod elements;
+ mod executor;
+ mod geometry;
++mod glass;
+ mod gestures;
+ mod global;
+ mod input;
+@@ -123,6 +124,7 @@ pub use element::*;
+ pub use elements::*;
+ pub use executor::*;
+ pub use geometry::*;
++pub use glass::*;
+ pub use gestures::*;
+ pub use global::*;
+ pub use gpui_macros::{
+diff --git a/src/scene.rs b/src/scene.rs
+index b62dac315bb6d8499336d5c6c5a4dd75b20e42bd..e85d41e6900efec868f426fbabefc028ba11ad97 100644
+--- a/src/scene.rs
++++ b/src/scene.rs
+@@ -5,9 +5,9 @@ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
+ 
+ use crate::{
+-    AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, HitboxId, Hsla,
+-    NativeViewId, Path, PathTiles, Pixels, Point, Radians, ScaledPixels, Size, TimedTransformation,
+-    bounds_tree::BoundsTree,
++    AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, Glass, HitboxId,
++    Hsla, NativeViewId, Path, PathTiles, Pixels, Point, Radians, ScaledPixels, Size,
++    TimedTransformation, bounds_tree::BoundsTree,
+ };
+ use smallvec::SmallVec;
+ use std::{
+@@ -45,6 +45,7 @@ struct Layer {
+     max_shared_kind: PrimitiveKind,
+     /// Whether a native view was painted in the layer, which then can't be
+     /// drawn as one: what was painted after the view has to cover it.
++    /// Arke: or a pane of glass, which shows what was painted before it.
+     has_native_view: bool,
+ }
+ 
+@@ -64,6 +65,8 @@ pub struct Scene {
+     pub polychrome_sprites: Vec<PolychromeSprite>,
+     pub surfaces: Vec<PaintSurface>,
+     pub native_views: Vec<PaintNativeView>,
++    /// Arke: panes of glass.
++    pub glasses: Vec<Glass>,
+     animations: Vec<SpriteAnimation>,
+ }
+ 
+@@ -83,6 +86,7 @@ impl Scene {
+         self.polychrome_sprites.clear();
+         self.surfaces.clear();
+         self.native_views.clear();
++        self.glasses.clear();
+         self.animations.clear();
+     }
+ 
+@@ -138,7 +142,7 @@ impl Scene {
+             primitives: SmallVec::new(),
+             bounds: Bounds::default(),
+             max_kind: PrimitiveKind::Shadow,
+-            max_shared_kind: PrimitiveKind::NativeView,
++            max_shared_kind: PrimitiveKind::Glass,
+             has_native_view: false,
+         });
+         self.paint_operations.push(PaintOperation::StartLayer);
+@@ -186,7 +190,7 @@ impl Scene {
+                 continue;
+             };
+             let primitive = primitive.clone();
+-            if primitive.kind() == PrimitiveKind::NativeView {
++            if primitive.kind().splits_layer() {
+                 self.insert_layer_part(std::mem::take(&mut part));
+                 self.insert_layer_part(vec![primitive]);
+             } else {
+@@ -202,7 +206,7 @@ impl Scene {
+         };
+         let mut bounds = first.clipped_bounds();
+         let mut max_kind = PrimitiveKind::Shadow;
+-        let mut max_shared_kind = PrimitiveKind::NativeView;
++        let mut max_shared_kind = PrimitiveKind::Glass;
+         for primitive in &primitives {
+             let kind = primitive.kind();
+             bounds = bounds.join(&primitive.clipped_bounds());
+@@ -235,7 +239,7 @@ impl Scene {
+             layer.bounds = layer.bounds.join(&clipped_bounds);
+             layer.max_kind = layer.max_kind.max(kind);
+             layer.max_shared_kind = layer.max_shared_kind.min(kind.max_shared_kind());
+-            layer.has_native_view |= kind == PrimitiveKind::NativeView;
++            layer.has_native_view |= kind.splits_layer();
+             let index = self.paint_operations.len();
+             match layer.primitives.last_mut() {
+                 Some(range) if range.end == index => range.end += 1,
+@@ -280,6 +284,7 @@ impl Scene {
+                 order,
+                 ..native_view
+             }),
++            Primitive::Glass(glass) => self.glasses.push(Glass { order, ..glass }),
+         }
+     }
+ 
+@@ -323,6 +328,7 @@ impl Scene {
+         self.native_views
+             .sort_by_key(|native_view| native_view.order);
+         self.keep_first_painted_native_views();
++        self.glasses.sort_by_key(|glass| glass.order);
+ 
+         // Sorting moved the sprites, so animations learn where theirs ended up.
+         if !self.animations.is_empty() {
+@@ -389,10 +395,28 @@ impl Scene {
+             surfaces_iter: self.surfaces.iter().peekable(),
+             native_views_start: 0,
+             native_views_iter: self.native_views.iter().peekable(),
++            glasses_start: 0,
++            glasses_iter: self.glasses.iter().peekable(),
+         }
+     }
+ }
+ 
++impl Scene {
++    /// Arke: the quads to draw in one opaque pass, from `start`, the first not drawn yet: up to the
++    /// next pane of glass, or all of them when none is left. The opaque pass draws ahead of
++    /// everything else, and a pane must not show what is painted over it. A frame without glass has
++    /// one pass, as upstream's.
++    pub fn opaque_pass(&self, start: usize, next_glass: usize) -> Range<usize> {
++        let end = self
++            .glasses
++            .get(next_glass)
++            .map_or(self.quads.len(), |glass| {
++                self.quads.partition_point(|quad| quad.order <= glass.order)
++            });
++        start..end.max(start)
++    }
++}
++
+ /// Sorts small `(key, index)` pairs instead of the primitives themselves, then moves each
+ /// primitive into place once. Primitives are large, so a comparison sort that shuffles them
+ /// directly spends most of its time copying. Ties keep insertion order, as `sort_by_key`
+@@ -463,6 +487,8 @@ pub(crate) enum PrimitiveKind {
+     PolychromeSprite,
+     Surface,
+     NativeView,
++    /// Arke: last, so that a pane shows everything it shares an order with.
++    Glass,
+ }
+ 
+ impl PrimitiveKind {
+@@ -480,6 +506,11 @@ impl PrimitiveKind {
+             kind => kind,
+         }
+     }
++
++    /// Arke: whether a layer is drawn in parts around a primitive of this kind.
++    fn splits_layer(self) -> bool {
++        matches!(self, Self::NativeView | Self::Glass)
++    }
+ }
+ 
+ pub(crate) enum PaintOperation {
+@@ -500,6 +531,7 @@ pub enum Primitive {
+     PolychromeSprite(PolychromeSprite),
+     Surface(PaintSurface),
+     NativeView(PaintNativeView),
++    Glass(Glass),
+ }
+ 
+ #[expect(missing_docs)]
+@@ -515,6 +547,7 @@ impl Primitive {
+             Primitive::PolychromeSprite(_) => PrimitiveKind::PolychromeSprite,
+             Primitive::Surface(_) => PrimitiveKind::Surface,
+             Primitive::NativeView(_) => PrimitiveKind::NativeView,
++            Primitive::Glass(_) => PrimitiveKind::Glass,
+         }
+     }
+ 
+@@ -529,6 +562,7 @@ impl Primitive {
+             Primitive::PolychromeSprite(sprite) => &sprite.bounds,
+             Primitive::Surface(surface) => &surface.bounds,
+             Primitive::NativeView(native_view) => &native_view.bounds,
++            Primitive::Glass(glass) => &glass.reach,
+         }
+     }
+ 
+@@ -557,6 +591,7 @@ impl Primitive {
+             Primitive::PolychromeSprite(sprite) => &sprite.content_mask,
+             Primitive::Surface(surface) => &surface.content_mask,
+             Primitive::NativeView(native_view) => &native_view.content_mask,
++            Primitive::Glass(glass) => &glass.content_mask,
+         }
+     }
+ }
+@@ -587,6 +622,8 @@ struct BatchIterator<'a> {
+     surfaces_iter: Peekable<slice::Iter<'a, PaintSurface>>,
+     native_views_start: usize,
+     native_views_iter: Peekable<slice::Iter<'a, PaintNativeView>>,
++    glasses_start: usize,
++    glasses_iter: Peekable<slice::Iter<'a, Glass>>,
+ }
+ 
+ impl<'a> Iterator for BatchIterator<'a> {
+@@ -629,6 +666,10 @@ impl<'a> Iterator for BatchIterator<'a> {
+                     .map(|native_view| native_view.order),
+                 PrimitiveKind::NativeView,
+             ),
++            (
++                self.glasses_iter.peek().map(|glass| glass.order),
++                PrimitiveKind::Glass,
++            ),
+         ];
+         orders_and_kinds.sort_by_key(|(order, kind)| (order.unwrap_or(u32::MAX), *kind));
+ 
+@@ -790,6 +831,13 @@ impl<'a> Iterator for BatchIterator<'a> {
+                     native_views_start..native_views_end,
+                 ))
+             }
++            // One at a time: each pane shows the ones before it.
++            PrimitiveKind::Glass => {
++                let glass = self.glasses_start;
++                self.glasses_iter.next();
++                self.glasses_start += 1;
++                Some(PrimitiveBatch::Glass(glass))
++            }
+         }
+     }
+ }
+@@ -823,6 +871,8 @@ pub enum PrimitiveBatch {
+     },
+     Surfaces(Range<usize>),
+     NativeViews(Range<usize>),
++    /// Arke: one of [`Scene::glasses`].
++    Glass(usize),
+ }
+ 
+ impl PrimitiveBatch {
+@@ -856,6 +906,7 @@ impl PrimitiveBatch {
+             }
+             Self::Surfaces(range) => format!("surfaces ({})", range.len()),
+             Self::NativeViews(range) => format!("native views ({})", range.len()),
++            Self::Glass(index) => format!("glass {index}"),
+         }
+     }
+ }
+@@ -893,6 +944,12 @@ pub struct Underline {
+     pub wavy: PaddedBool32,
+ }
+ 
++impl From<Glass> for Primitive {
++    fn from(glass: Glass) -> Self {
++        Primitive::Glass(glass)
++    }
++}
++
+ impl From<Underline> for Primitive {
+     fn from(underline: Underline) -> Self {
+         Primitive::Underline(underline)
+diff --git a/src/style.rs b/src/style.rs
+index 323c79e004fef41ffce959ac67eee2600ab50d39..5be5be91fbda5fab19ab8f7e0e84463ff0c5fa33 100644
+--- a/src/style.rs
++++ b/src/style.rs
+@@ -7,9 +7,9 @@ use std::{
+ use crate::{
+     AbsoluteLength, App, Background, BackgroundTag, BorderStyle, Bounds, ContentMask, Corners,
+     CornersRefinement, CursorStyle, DefiniteLength, DevicePixels, Edges, EdgesRefinement, Font,
+-    FontFallbacks, FontFeatures, FontStyle, FontWeight, GridLocation, Hsla, Length, Pixels, Point,
+-    PointRefinement, Rgba, SharedString, Size, SizeRefinement, Styled, TextRun, Window, black, phi,
+-    point, px, quad, rems, size,
++    FontFallbacks, FontFeatures, FontStyle, FontWeight, GlassStyle, GridLocation, Hsla, Length,
++    Pixels, Point, PointRefinement, Rgba, SharedString, Size, SizeRefinement, Styled, TextRun,
++    Window, black, phi, point, px, quad, rems, size,
+ };
+ use collections::HashSet;
+ use refineable::Refineable;
+@@ -291,6 +291,9 @@ pub struct Style {
+     /// Box shadow of the element
+     pub box_shadow: Vec<BoxShadow>,
+ 
++    /// Arke: makes this element a pane of glass, under its background and content.
++    pub glass: Option<GlassStyle>,
++
+     /// The text style of this element
+     #[refineable]
+     pub text: TextStyleRefinement,
+@@ -709,6 +712,10 @@ impl Style {
+             .clamp_radii_for_quad_size(bounds.size);
+ 
+         window.paint_drop_shadows(bounds, corner_radii, &self.box_shadow);
++        // Arke
++        if let Some(glass) = &self.glass {
++            window.paint_glass(bounds, corner_radii, glass);
++        }
+ 
+         let background_color = self.background.as_ref().and_then(Fill::color);
+         if background_color.is_some_and(|color| !color.is_transparent()) {
+@@ -806,6 +813,7 @@ impl Default for Style {
+             border_style: BorderStyle::default(),
+             corner_radii: Corners::default(),
+             box_shadow: Default::default(),
++            glass: None,
+             text: TextStyleRefinement::default(),
+             mouse_cursor: None,
+             opacity: None,
+diff --git a/src/styled.rs b/src/styled.rs
+index aa77a20a44750221ee06e7cabdb6972779bf9356..f815a51c0ec0ffe3c9f96082620eae0d9be14974 100644
+--- a/src/styled.rs
++++ b/src/styled.rs
+@@ -1,8 +1,8 @@
+ use crate::{
+     self as gpui, AbsoluteLength, AlignContent, AlignItems, AlignSelf, BorderStyle, CursorStyle,
+     DefiniteLength, Display, Fill, FlexDirection, FlexWrap, Font, FontFeatures, FontStyle,
+-    FontWeight, GridPlacement, GridTemplate, GridTemplateMinSize, Hsla, JustifyContent, Length,
+-    SharedString, StrikethroughStyle, StyleRefinement, TextAlign, TextOverflow,
++    FontWeight, GlassStyle, GridPlacement, GridTemplate, GridTemplateMinSize, Hsla, JustifyContent,
++    Length, SharedString, StrikethroughStyle, StyleRefinement, TextAlign, TextOverflow,
+     TextStyleRefinement, UnderlineStyle, WhiteSpace, px, relative, rems,
+ };
+ pub use gpui_macros::{
+@@ -496,6 +496,16 @@ pub trait Styled: Sized {
+         self
+     }
+ 
++    /// Arke: makes the element a pane of glass, which shows what is painted behind it in the
++    /// window blurred and bent along its edge.
++    fn glass(mut self, glass: GlassStyle) -> Self
++    where
++        Self: Sized,
++    {
++        self.style().glass = Some(glass);
++        self
++    }
++
+     /// Sets the border style of the element.
+     fn border_dashed(mut self) -> Self {
+         self.style().border_style = Some(BorderStyle::Dashed);
+diff --git a/src/window.rs b/src/window.rs
+index cf60404ad451a0bb92eec1731a97c7333c13a240..639b616fb7f59d0277a0d14ffa3bd218ad8af97e 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -11,7 +11,7 @@ use crate::{
+     AsyncWindowContext, AtlasTile, AvailableSpace, Background, BorderStyle, Bounds, BoxShadow,
+     Capslock, Context, Corners, CursorHideMode, CursorStyle, Decorations, DevicePixels,
+     DispatchActionListener, DispatchNodeId, DispatchTree, DisplayId, Edges, Effect, Entity,
+-    EntityId, EventEmitter, FileDropEvent, FontId, Global, GlobalElementId, GlyphId, GpuSpecs,
++    EntityId, EventEmitter, FileDropEvent, FontId, Glass, GlassStyle, Global, GlobalElementId, GlyphId, GpuSpecs,
+     Hsla, InputHandler, InputPreference, IsZero, KeyBinding, KeyContext, KeyDownEvent, KeyEvent,
+     Keystroke, KeystrokeEvent, LayoutId, LineLayoutIndex, Modifiers, ModifiersChangedEvent,
+     MonochromeSprite, MouseButton, MouseEvent, MouseMoveEvent, MouseUpEvent, PaintedPath, Path,
+@@ -5277,6 +5277,30 @@ impl Window {
+         self.insert_quad(quad);
+     }
+ 
++    /// Arke: paints a pane of glass over what has been painted so far, which it shows blurred and
++    /// bent along its edge. What is painted after it is drawn over it.
++    ///
++    /// This method should only be called as part of the paint phase of element drawing.
++    pub fn paint_glass(
++        &mut self,
++        bounds: Bounds<Pixels>,
++        corner_radii: Corners<Pixels>,
++        style: &GlassStyle,
++    ) {
++        self.invalidator.debug_assert_paint();
++
++        let scale_factor = self.scale_factor();
++        let glass = Glass::new(
++            self.snap_bounds(bounds),
++            corner_radii.scale(scale_factor),
++            self.snapped_content_mask(),
++            style,
++            self.element_opacity(),
++            scale_factor,
++        );
++        self.next_frame.scene.insert_primitive(glass);
++    }
++
+     fn insert_quad(&mut self, quad: Quad) {
+         let has_background = !quad.background.is_transparent();
+         let has_border =

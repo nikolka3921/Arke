@@ -26,6 +26,9 @@ use windows::{
     core::{HSTRING, Interface},
 };
 
+// Arke: panes of glass.
+mod glass;
+
 use crate::directx_renderer::shader_resources::{RawShaderBytes, ShaderModule, ShaderTarget};
 use crate::*;
 use gpui::*;
@@ -118,6 +121,8 @@ struct DirectXRenderPipelines {
     /// Arke: shared textures are drawn as polychrome sprites covering the whole texture, one at a
     /// time (each has its own texture), from a buffer of their own so the scene's sprites stay.
     surface_sprites: PipelineState<PolychromeSprite>,
+    /// Arke: panes of glass.
+    glass: glass::GlassPipeline,
 }
 
 struct DirectXGlobalElements {
@@ -607,6 +612,12 @@ impl DirectXRenderer {
             depth_scale,
         )?;
         self.upload_scene_buffers(scene)?;
+        // Arke: the textures panes of glass are drawn with, while there are any.
+        self.pipelines.glass.prepare(
+            &self.devices.as_ref().context("devices missing")?.device,
+            size(self.width, self.height),
+            !scene.glasses.is_empty(),
+        )?;
 
         let annotation = self
             .devices
@@ -622,7 +633,8 @@ impl DirectXRenderer {
                     HSTRING::from(format!("opaque quads ({})", scene.quads.len())),
                 )
             });
-            self.draw_opaque_quads(scene.quads.len())?;
+            // Arke: up to the first pane of glass, if there is one.
+            self.draw_opaque_quads(scene.opaque_pass(0, 0))?;
         }
 
         // Arke: rings this frame doesn't draw are let go after it (nothing to do without any).
@@ -671,6 +683,16 @@ impl DirectXRenderer {
                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
                 // Native views are only composited on macOS.
                 PrimitiveBatch::NativeViews(_) => Ok(()),
+                // Arke: the opaque pass stopped at this pane; it goes on to the next one.
+                PrimitiveBatch::Glass(index) => {
+                    self.draw_glass(&scene.glasses[index]).and_then(|()| {
+                        if !has_opaque_rectangles {
+                            return Ok(());
+                        }
+                        self.set_viewport_depth_range(0.0, 1.0)?;
+                        self.draw_opaque_quads(scene.opaque_pass(quad_cursor as usize, index + 1))
+                    })
+                }
             }
             .with_context(|| {
                 format!(
@@ -789,7 +811,29 @@ impl DirectXRenderer {
         Ok(())
     }
 
-    fn draw_opaque_quads(&self, quad_count: usize) -> Result<()> {
+    /// Arke: a pane of glass over what the frame has so far.
+    fn draw_glass(&self, glass: &Glass) -> Result<()> {
+        let Some(plan) = GlassPlan::new(glass, size(self.width, self.height)) else {
+            return Ok(());
+        };
+        let devices = self.devices.as_ref().context("devices missing")?;
+        let resources = self.resources.as_ref().context("resources missing")?;
+        self.pipelines.glass.draw(
+            &devices.device_context,
+            resources
+                .render_target
+                .as_ref()
+                .context("render target missing")?,
+            &resources.render_target_view,
+            resources.depth_stencil_view.as_ref(),
+            resources.viewport,
+            &self.globals.sampler,
+            &plan,
+        )
+    }
+
+    // Arke: takes a range; upstream always draws every quad.
+    fn draw_opaque_quads(&self, quads: Range<usize>) -> Result<()> {
         let devices = self.devices.as_ref().context("devices missing")?;
         self.pipelines.opaque_quad_pipeline.draw(
             &devices.device_context,
@@ -798,7 +842,7 @@ impl DirectXRenderer {
                 .batch_params_buffer
                 .as_ref()
                 .context("batch params buffer missing")?,
-            quad_count as u32,
+            quads.start as u32..quads.end as u32,
         )
     }
 
@@ -1400,6 +1444,7 @@ pub(crate) struct PipelineShaders {
     mono_sprites: PipelineShader,
     subpixel_sprites: PipelineShader,
     poly_sprites: PipelineShader,
+    glass: glass::GlassShaders,
 }
 
 impl PipelineShaders {
@@ -1446,6 +1491,7 @@ impl PipelineShaders {
                 ShaderModule::PolychromeSprite,
                 create_blend_state(device)?,
             )?,
+            glass: glass::GlassShaders::new(device)?,
         })
     }
 }
@@ -1529,6 +1575,7 @@ impl DirectXRenderPipelines {
             subpixel_sprites,
             poly_sprites,
             surface_sprites,
+            glass: glass::GlassPipeline::new(&shaders.glass),
         })
     }
 }
@@ -1968,22 +2015,24 @@ impl OpaqueQuadPipeline {
         }
     }
 
-    /// Draws every quad, last first. The vertex shader drops all but opaque
+    /// Draws `quads`, last first. The vertex shader drops all but opaque
     /// rectangles.
     fn draw(
         &self,
         device_context: &ID3D11DeviceContext,
         quad_pipeline: &PipelineState<Quad>,
         batch_params_buffer: &ID3D11Buffer,
-        quad_count: u32,
+        // Arke: a range, for frames with glass (`Scene::opaque_pass`).
+        quads: Range<u32>,
     ) -> Result<()> {
+        let quad_count = quads.len() as u32;
         if quad_count == 0 {
             return Ok(());
         }
-        quad_pipeline.ensure_range(0, quad_count)?;
+        quad_pipeline.ensure_range(quads.start, quad_count)?;
         // Drawing front to back lets the depth test skip pixels that a later
         // quad already covers.
-        update_batch_start(device_context, batch_params_buffer, quad_count - 1)?;
+        update_batch_start(device_context, batch_params_buffer, quads.end - 1)?;
         set_pipeline_state(
             device_context,
             slice::from_ref(&quad_pipeline.instances.view),
@@ -2527,6 +2576,11 @@ pub(crate) mod shader_resources {
         MonochromeSprite,
         SubpixelSprite,
         PolychromeSprite,
+        // Arke: the passes of a pane of glass (`glass.hlsl`).
+        Glass,
+        GlassDownsample,
+        GlassBlurX,
+        GlassBlurY,
     }
 
     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -2599,6 +2653,22 @@ pub(crate) mod shader_resources {
                 ShaderModule::PolychromeSprite => match target {
                     ShaderTarget::Vertex => POLYCHROME_SPRITE_VERTEX_BYTES,
                     ShaderTarget::Fragment => POLYCHROME_SPRITE_FRAGMENT_BYTES,
+                },
+                ShaderModule::Glass => match target {
+                    ShaderTarget::Vertex => GLASS_VERTEX_BYTES,
+                    ShaderTarget::Fragment => GLASS_FRAGMENT_BYTES,
+                },
+                ShaderModule::GlassDownsample => match target {
+                    ShaderTarget::Vertex => GLASS_DOWNSAMPLE_VERTEX_BYTES,
+                    ShaderTarget::Fragment => GLASS_DOWNSAMPLE_FRAGMENT_BYTES,
+                },
+                ShaderModule::GlassBlurX => match target {
+                    ShaderTarget::Vertex => GLASS_BLUR_X_VERTEX_BYTES,
+                    ShaderTarget::Fragment => GLASS_BLUR_X_FRAGMENT_BYTES,
+                },
+                ShaderModule::GlassBlurY => match target {
+                    ShaderTarget::Vertex => GLASS_BLUR_Y_VERTEX_BYTES,
+                    ShaderTarget::Fragment => GLASS_BLUR_Y_FRAGMENT_BYTES,
                 },
             };
             Self { inner: bytes }
@@ -2680,6 +2750,10 @@ pub(crate) mod shader_resources {
                 ShaderModule::MonochromeSprite => "monochrome_sprite",
                 ShaderModule::SubpixelSprite => "subpixel_sprite",
                 ShaderModule::PolychromeSprite => "polychrome_sprite",
+                ShaderModule::Glass => "glass",
+                ShaderModule::GlassDownsample => "glass_downsample",
+                ShaderModule::GlassBlurX => "glass_blur_x",
+                ShaderModule::GlassBlurY => "glass_blur_y",
             }
         }
     }
@@ -2876,7 +2950,7 @@ mod tests {
     use windows::Win32::Foundation::HMODULE;
 
     /// A software device, so the tests don't depend on this machine's GPU.
-    fn warp_device() -> Option<ID3D11Device> {
+    pub(super) fn warp_device() -> Option<ID3D11Device> {
         let mut device: Option<ID3D11Device> = None;
         unsafe {
             D3D11CreateDevice(

@@ -11,7 +11,7 @@ use crate::{
     AsyncWindowContext, AtlasTile, AvailableSpace, Background, BorderStyle, Bounds, BoxShadow,
     Capslock, Context, Corners, CursorHideMode, CursorStyle, Decorations, DevicePixels,
     DispatchActionListener, DispatchNodeId, DispatchTree, DisplayId, Edges, Effect, Entity,
-    EntityId, EventEmitter, FileDropEvent, FontId, Global, GlobalElementId, GlyphId, GpuSpecs,
+    EntityId, EventEmitter, FileDropEvent, FontId, Glass, GlassStyle, Global, GlobalElementId, GlyphId, GpuSpecs,
     Hsla, InputHandler, InputPreference, IsZero, KeyBinding, KeyContext, KeyDownEvent, KeyEvent,
     Keystroke, KeystrokeEvent, LayoutId, LineLayoutIndex, Modifiers, ModifiersChangedEvent,
     MonochromeSprite, MouseButton, MouseEvent, MouseMoveEvent, MouseUpEvent, PaintedPath, Path,
@@ -5275,6 +5275,30 @@ impl Window {
             border_style: quad.border_style,
         };
         self.insert_quad(quad);
+    }
+
+    /// Arke: paints a pane of glass over what has been painted so far, which it shows blurred and
+    /// bent along its edge. What is painted after it is drawn over it.
+    ///
+    /// This method should only be called as part of the paint phase of element drawing.
+    pub fn paint_glass(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        corner_radii: Corners<Pixels>,
+        style: &GlassStyle,
+    ) {
+        self.invalidator.debug_assert_paint();
+
+        let scale_factor = self.scale_factor();
+        let glass = Glass::new(
+            self.snap_bounds(bounds),
+            corner_radii.scale(scale_factor),
+            self.snapped_content_mask(),
+            style,
+            self.element_opacity(),
+            scale_factor,
+        );
+        self.next_frame.scene.insert_primitive(glass);
     }
 
     fn insert_quad(&mut self, quad: Quad) {

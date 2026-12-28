@@ -17,6 +17,9 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
+// Arke: panes of glass.
+mod glass;
+
 const MAX_INSTANCE_BUFFER_SIZE: u64 = 256 * 1024 * 1024;
 
 const INSTANCE_TEXTURE_TEXEL_SIZE: u64 = 16;
@@ -209,7 +212,12 @@ impl SurfaceTextures {
         if width != self.width
             || height != self.height
             || !fits(frame.y, frame.y_stride, width, height)
-            || !fits(frame.cb_cr, frame.cb_cr_stride, 2 * chroma_width, chroma_height)
+            || !fits(
+                frame.cb_cr,
+                frame.cb_cr_stride,
+                2 * chroma_width,
+                chroma_height,
+            )
         {
             return false;
         }
@@ -282,6 +290,8 @@ struct WgpuPipelines {
     poly_sprites: wgpu::RenderPipeline,
     #[allow(dead_code)]
     surfaces: wgpu::RenderPipeline,
+    /// Arke: panes of glass.
+    glass: glass::GlassPipelines,
     premultiplied_alpha: bool,
 }
 
@@ -441,6 +451,8 @@ struct WgpuRendererCore {
     transient_attachments: bool,
     adapter_info: wgpu::AdapterInfo,
     depth_texture: Option<DepthTexture>,
+    /// Arke: what panes of glass are drawn with, while frames have any.
+    glass_textures: Option<glass::GlassTextures>,
     /// Read by the headless renderer to create its render target.
     #[cfg(all(
         not(target_family = "wasm"),
@@ -686,7 +698,10 @@ impl WgpuRenderer {
         }
 
         let surface_config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            // Arke: panes of glass show a copy of the frame. A surface that can't be copied gets
+            // them without what is behind them blurred (`fs_glass_plain`).
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | (surface_caps.usages & wgpu::TextureUsages::COPY_SRC),
             format: surface_format,
             color_space: wgpu::SurfaceColorSpace::Auto,
             width: clamped_width.max(1),
@@ -1211,6 +1226,7 @@ impl WgpuRendererCore {
             subpixel_sprites,
             poly_sprites,
             surfaces,
+            glass: glass::GlassPipelines::new(device, surface_format),
             premultiplied_alpha,
         }
     }
@@ -1378,7 +1394,13 @@ impl WgpuRenderer {
         let frame_view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
-        if let Err(error) = core.render_frame(scene, &frame_view, size, wgpu::Color::TRANSPARENT) {
+        if let Err(error) = core.render_frame(
+            scene,
+            &frame.texture,
+            &frame_view,
+            size,
+            wgpu::Color::TRANSPARENT,
+        ) {
             log::error!("{error:#}");
             return false;
         }
@@ -1522,6 +1544,7 @@ impl WgpuRendererCore {
             transient_attachments: context.supports_transient_attachments(),
             adapter_info: context.adapter.get_info(),
             depth_texture: None,
+            glass_textures: None,
             #[cfg(all(
                 not(target_family = "wasm"),
                 any(test, feature = "bench-support", feature = "test-support")
@@ -1562,6 +1585,8 @@ impl WgpuRendererCore {
     fn render_frame(
         &mut self,
         scene: &Scene,
+        // Arke: what `target_view` is a view of, for glass to copy.
+        target: &wgpu::Texture,
         target_view: &wgpu::TextureView,
         size: Size<DevicePixels>,
         clear_color: wgpu::Color,
@@ -1592,7 +1617,7 @@ impl WgpuRendererCore {
             bytemuck::bytes_of(&gamma_params),
         );
 
-        self.record_frame(scene, target_view, size, clear_color)
+        self.record_frame(scene, target, target_view, size, clear_color)
             .inspect_err(|_| {
                 // Queue writes are staged before encoding; flush them even if the frame fails.
                 self.resources.queue.submit(std::iter::empty());
@@ -1602,6 +1627,7 @@ impl WgpuRendererCore {
     fn record_frame(
         &mut self,
         scene: &Scene,
+        frame: &wgpu::Texture,
         frame_view: &wgpu::TextureView,
         size: Size<DevicePixels>,
         clear_color: wgpu::Color,
@@ -1640,6 +1666,7 @@ impl WgpuRendererCore {
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         self.prepare_surfaces(scene);
         self.ensure_depth_texture(size);
+        self.prepare_glass(scene, frame);
         let depth_view = &self
             .depth_texture
             .as_ref()
@@ -1658,35 +1685,16 @@ impl WgpuRendererCore {
                 });
 
         {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("main_pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: frame_view,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(clear_color),
-                        store: wgpu::StoreOp::Store,
-                    },
-                    depth_slice: None,
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: depth_view,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(0.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: None,
-                }),
-                ..Default::default()
-            });
+            let mut pass = begin_main_pass(
+                &mut encoder,
+                frame_view,
+                depth_view,
+                wgpu::LoadOp::Clear(clear_color),
+            );
             pass.set_bind_group(0, &self.resources().globals_bind_group, &[]);
 
-            self.draw_instances(
-                &instance_bindings.quads,
-                &self.resources().pipelines.opaque_quads,
-                instance_range(0..scene.quads.len()),
-                &mut pass,
-            );
+            // Arke: up to the first pane of glass, if there is one.
+            self.draw_opaque_quads(&instance_bindings.quads, scene, 0, 0, &mut pass);
 
             let viewport_width = size.width.0 as f32;
             let viewport_height = size.height.0 as f32;
@@ -1782,8 +1790,7 @@ impl WgpuRendererCore {
                     PrimitiveBatch::Surfaces(range) => {
                         let resources = self.resources();
                         for index in range {
-                            if let Some(Some(bind_group)) =
-                                resources.surface_bind_groups.get(index)
+                            if let Some(Some(bind_group)) = resources.surface_bind_groups.get(index)
                             {
                                 pass.set_pipeline(&resources.pipelines.surfaces);
                                 pass.set_bind_group(1, bind_group, &[]);
@@ -1797,6 +1804,34 @@ impl WgpuRendererCore {
                     PrimitiveBatch::Surfaces(_surfaces) => {}
                     // Native views are only composited by the Metal renderer.
                     PrimitiveBatch::NativeViews(_) => {}
+                    // Arke: a pane shows the frame so far, so the pass ends for it and another
+                    // goes on after it. The depth starts over: all that comes is over the pane.
+                    PrimitiveBatch::Glass(index) => {
+                        drop(pass);
+                        if let Some(textures) = &self.glass_textures {
+                            textures.draw(
+                                &mut encoder,
+                                &self.resources().pipelines.glass,
+                                frame,
+                                frame_view,
+                                index,
+                            );
+                        }
+                        pass = begin_main_pass(
+                            &mut encoder,
+                            frame_view,
+                            depth_view,
+                            wgpu::LoadOp::Load,
+                        );
+                        pass.set_bind_group(0, &self.resources().globals_bind_group, &[]);
+                        self.draw_opaque_quads(
+                            &instance_bindings.quads,
+                            scene,
+                            quad_cursor as usize,
+                            index + 1,
+                            &mut pass,
+                        );
+                    }
                 }
             }
         }
@@ -1806,6 +1841,49 @@ impl WgpuRendererCore {
             .queue
             .submit(std::iter::once(encoder.finish()));
         Ok(submission)
+    }
+
+    /// Arke: the opaque rectangles from quad `start` on, up to pane `next_glass`
+    /// (`Scene::opaque_pass`). The shader counts them from the last quad back.
+    fn draw_opaque_quads(
+        &self,
+        quads: &InstanceBinding,
+        scene: &Scene,
+        start: usize,
+        next_glass: usize,
+        pass: &mut wgpu::RenderPass<'_>,
+    ) {
+        let range = scene.opaque_pass(start, next_glass);
+        let count = scene.quads.len();
+        self.draw_instances(
+            quads,
+            &self.resources().pipelines.opaque_quads,
+            instance_range(count - range.end..count - range.start),
+            pass,
+        );
+    }
+
+    /// Arke: makes what the scene's glass is drawn with, or lets it go when it has none.
+    fn prepare_glass(&mut self, scene: &Scene, frame: &wgpu::Texture) {
+        if scene.glasses.is_empty() {
+            self.glass_textures = None;
+            return;
+        }
+        let resources = &self.resources;
+        let mut textures = self
+            .glass_textures
+            .take()
+            .filter(|textures| textures.fits(frame))
+            .unwrap_or_else(|| {
+                glass::GlassTextures::new(&resources.device, &resources.pipelines.glass, frame)
+            });
+        textures.write(
+            &resources.device,
+            &resources.queue,
+            &resources.pipelines.glass,
+            &scene.glasses,
+        );
+        self.glass_textures = Some(textures);
     }
 
     fn ensure_depth_texture(&mut self, size: Size<DevicePixels>) {
@@ -2729,14 +2807,13 @@ impl WgpuHeadlessRenderer {
     fn render(&mut self, scene: &Scene, size: Size<DevicePixels>) -> anyhow::Result<()> {
         self.check_gpu_errors()?;
         self.ensure_render_target(size)?;
-        let view = self
+        let target = self
             .render_target
             .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("Headless render target was not created"))?
-            .view
-            .clone();
+            .ok_or_else(|| anyhow::anyhow!("Headless render target was not created"))?;
+        let (texture, view) = (target.texture.clone(), target.view.clone());
         self.core
-            .render_frame(scene, &view, size, wgpu::Color::BLACK)?;
+            .render_frame(scene, &texture, &view, size, wgpu::Color::BLACK)?;
         Ok(())
     }
 
@@ -2873,6 +2950,36 @@ impl gpui::PlatformHeadlessRenderer for WgpuHeadlessRenderer {
     fn sprite_atlas(&self) -> Arc<dyn gpui::PlatformAtlas> {
         self.core.atlas.clone()
     }
+}
+
+/// Arke: a pass that draws the scene to the frame, or goes on with it after a pane of glass.
+fn begin_main_pass<'encoder>(
+    encoder: &'encoder mut wgpu::CommandEncoder,
+    frame_view: &wgpu::TextureView,
+    depth_view: &wgpu::TextureView,
+    load: wgpu::LoadOp<wgpu::Color>,
+) -> wgpu::RenderPass<'encoder> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("main_pass"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: frame_view,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load,
+                store: wgpu::StoreOp::Store,
+            },
+            depth_slice: None,
+        })],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: depth_view,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(0.0),
+                store: wgpu::StoreOp::Discard,
+            }),
+            stencil_ops: None,
+        }),
+        ..Default::default()
+    })
 }
 
 fn instance_range(range: Range<usize>) -> Range<u32> {
