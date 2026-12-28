@@ -134,6 +134,13 @@ impl SelectionParts {
             .chain((1..=buttons).map(move |hidden| layout(false, hidden)))
     }
 
+    /// The roomiest layout that fits in `room` pixels by itself, away from the row.
+    pub(super) fn fitting(&self, room: f32) -> SelectionLayout {
+        self.steps(false)
+            .find(|layout| self.width(layout) <= room)
+            .unwrap_or_else(|| self.folded(false))
+    }
+
     /// Everything drawn.
     const fn everything(&self, tools: bool) -> SelectionLayout {
         SelectionLayout {

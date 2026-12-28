@@ -35,7 +35,7 @@ impl Segmented {
             .flex()
             .gap(theme::s_2())
             .p(theme::s_2())
-            .rounded(theme::r_8())
+            .rounded(theme::r_segments())
             .bg(theme::segment_track())
             .children(children);
         el.style().refine(&refine);
@@ -64,7 +64,7 @@ impl RenderOnce for Segmented {
 /// A segment's corner radius: the track's less its padding, so the raised segment's corners run
 /// parallel to the track's (outer - padding = inner). 6 px at 100%.
 pub fn segment_radius() -> Pixels {
-    theme::r_8() - theme::s_2()
+    theme::r_segments() - theme::s_2()
 }
 
 /// Styles `el` as one segment of a [`Segmented`] track: rounded inside the track, raised with the

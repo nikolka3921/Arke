@@ -84,6 +84,28 @@ is only for tiny marks beside other text (counts, sort numbers, an access key). 
 | Toasts, corner cards, popovers, drag previews | `elev_float` |
 | Dialogs, flyouts, the palette, Quick Look | `elev_3` |
 
+### Glass
+
+With "Liquid glass" on (`Settings::glass`, the default), what floats is a pane of glass instead of
+`overlay` with a shadow: it blurs what is under it and bends it at its edge. Each has a slider in
+Settings › Appearance, beside one for transparency. Use the calls of `theme::Floating`, which draw the solid look when it is off:
+
+| Call | For |
+| --- | --- |
+| `.floating(shadow)` | Menus, dialogs, flyouts, toasts, tooltips, drag previews: dense, so their text reads over anything. `shadow` is the solid look's |
+| `.glass_bar()` | Bars over the page (the sidebar, the selection's buttons): clear, and nothing of their own when it is off |
+| `.glass_or(fill)` | Fields set in the page (the path and search boxes): a capsule of glass, or `fill` |
+
+- The window is glass too (Windows only): `theme::clarity` thins `frame` and `paper`, and Windows
+  draws the desktop behind them, blurred from 25% blur on and sharp below. It can't be bent, and
+  its blur has one strength. The material (Mica, Acrylic) has no use then and its row is hidden.
+- Text color stays the theme's. The less glass blurs, the denser `theme::glass` makes it.
+- Each pane costs a copy and a blur of what is under it. Never put one on something there are many
+  of (rows, tiles, badges).
+- A menu that opens as its own window has nothing under it to bend: only its color and rim show.
+- The selection's buttons float over the list's bottom, and come up only when a double click on
+  the item would be over.
+
 ## Components
 
 Each is in `arke_ui::components`. A look none of them has is added there as a variant, not drawn

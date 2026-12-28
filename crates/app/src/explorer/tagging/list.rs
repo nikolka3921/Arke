@@ -45,7 +45,7 @@ use crate::motion::Leaving;
 use crate::settings::SettingsStore;
 use crate::tags::{TagStore, TagUndo};
 use crate::text_input::{InputEvent, TextInput};
-use crate::theme;
+use crate::theme::{self, Floating as _};
 
 actions!(
     tag_list,
@@ -892,8 +892,7 @@ impl Explorer {
                 .flex()
                 .flex_col()
                 .rounded(theme::r_12())
-                .bg(theme::overlay())
-                .shadow(theme::elev_3())
+                .floating(theme::elev_3())
                 .text_size(theme::fs_14())
                 .text_color(theme::text())
         };

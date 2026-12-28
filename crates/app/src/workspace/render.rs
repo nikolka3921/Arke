@@ -20,7 +20,7 @@ use super::{
 };
 use crate::a11y::A11yExt as _;
 use crate::settings::SettingsStore;
-use crate::theme::{self, UiFont as _};
+use crate::theme::{self, Floating as _, UiFont as _};
 use crate::workspace::TooltipBelowExt as _;
 
 /// The space above the Ctrl+T palette, which it takes back in a window too short for both.
@@ -353,8 +353,7 @@ impl Render for Workspace {
                         .left(theme::sidebar_width() + theme::s_8())
                         .w(theme::sidebar_full_width() - theme::s_16())
                         .rounded(theme::r_8())
-                        .bg(theme::overlay())
-                        .shadow(theme::elev_float())
+                        .floating(theme::elev_float())
                         .child(zone)
                 }))
             })

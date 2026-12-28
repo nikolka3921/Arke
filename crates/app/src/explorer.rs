@@ -1150,6 +1150,11 @@ pub(crate) struct Explorer {
     row_slots: view::RowSlots,
     /// Where the pane row's folded Sort went (#474).
     pub(crate) row_fold: RowFold,
+    /// The selection's buttons over the list, built with the pane row and drawn after the list in
+    /// the same frame (`Explorer::selection_floats`).
+    floating_selection: Option<gpui::AnyElement>,
+    /// Whether they are up yet.
+    floating: view::FloatingSelection,
     /// The title row's search box width and the press-to-drag on the path bar.
     top_row: top_bar::TopRow,
     /// The pane row's buttons from the keyboard (F6).
@@ -1630,6 +1635,8 @@ impl Explorer {
             list_bounds: marquee::ListBounds::default(),
             row_slots: view::RowSlots::new(),
             row_fold: RowFold::default(),
+            floating_selection: None,
+            floating: view::FloatingSelection::default(),
             top_row: top_bar::TopRow::default(),
             toolbar: toolbar::ToolbarKeys::new(cx.focus_handle()),
             flyout: toolbar::FlyoutKeys::new(cx.focus_handle()),

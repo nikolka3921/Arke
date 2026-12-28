@@ -31,7 +31,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::shell::Shell;
 use crate::text_input::{InputEvent, TextInput};
-use crate::theme::{self, UiFont as _};
+use crate::theme::{self, Floating as _, UiFont as _};
 
 actions!(palette, [PaletteUp, PaletteDown, PaletteSplit]);
 
@@ -556,8 +556,7 @@ impl Render for LocationPalette {
             .flex()
             .flex_col()
             .rounded(theme::r_12())
-            .bg(theme::overlay())
-            .shadow(theme::elev_3())
+            .floating(theme::elev_3())
             .overflow_hidden()
             .ui_font()
             .text_size(theme::fs_14())

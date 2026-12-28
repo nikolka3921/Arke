@@ -35,7 +35,7 @@ use super::cells::lists_shares;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::layout::Item;
-use crate::theme;
+use crate::theme::{self, Floating as _};
 use crate::workspace::TooltipBelowExt as _;
 
 /// Below this pane width context bar buttons show icons only
@@ -45,6 +45,16 @@ fn compact_bar() -> gpui::Pixels {
 /// Below this pane width "Copy to/Move to the other side" show icons only (split view)
 fn peer_labels_min() -> gpui::Pixels {
     crate::theme::width_for_text(600.)
+}
+
+/// The selection's buttons over the list (`Explorer::selection_floats`).
+#[derive(Default)]
+pub(in crate::explorer) enum FloatingSelection {
+    #[default]
+    Away,
+    /// Something was just selected: they come up when this ends.
+    Coming(#[expect(dead_code, reason = "dropping it cancels the wait")] gpui::Task<()>),
+    Shown,
 }
 
 impl Explorer {
@@ -134,7 +144,7 @@ impl Explorer {
             .border_1()
             .map(|d| {
                 let (fill, line) = crate::components::search_field(focused, active);
-                d.bg(fill).border_color(line)
+                d.glass_or(fill).border_color(line)
             })
             .children(lead_chip)
             .when(!in_path, |d| {
@@ -537,12 +547,96 @@ impl Explorer {
         layout: SelectionLayout,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let room = self.info_probe().into_any_element();
+        self.selection_actions(layout, Some(room), cx)
+    }
+
+    /// Whether the selection's buttons float over the list's bottom, on glass, rather than take
+    /// the folder's place in the pane row. The layout editor arranges the row, so they are in it
+    /// there.
+    pub(in crate::explorer) fn selection_floats(&self) -> bool {
+        theme::glass_on()
+            && !self.search.mode
+            && !self.selection.is_empty()
+            && !crate::layout::marks::on()
+    }
+
+    /// Whether the floating buttons show in this frame. They come up only once a double click on
+    /// the item that was just selected would be over: they may be right under the pointer, where
+    /// its second press would hit one of them.
+    pub(in crate::explorer) fn floating_selection_shown(
+        &mut self,
+        floats: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !floats {
+            self.floating = FloatingSelection::Away;
+        } else if matches!(self.floating, FloatingSelection::Away) {
+            let wait = crate::platform::sys::double_click_time();
+            self.floating = FloatingSelection::Coming(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(wait).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.floating = FloatingSelection::Shown;
+                    cx.notify();
+                });
+            }));
+        }
+        matches!(self.floating, FloatingSelection::Shown)
+    }
+
+    /// How much of the list's bottom the floating buttons take, with the room around them.
+    pub(in crate::explorer) fn floating_height() -> Pixels {
+        theme::s_16() * 2. + theme::s_8() * 2. + theme::h_ctl()
+    }
+
+    /// The selection's buttons on a pane of glass over the list ([`Self::selection_floats`]).
+    pub(in crate::explorer) fn render_floating_selection(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let order = self.selection_order();
+        let parts = self.selection_parts(&order, self.peer_target(), window);
+        let around = theme::s_16() * 2. + theme::s_12() * 2.;
+        let room = f32::from(self.measured.pane_width - around);
+        // Not measured yet on a pane's first frame.
+        let layout = parts.fitting(if room > 0. { room } else { f32::INFINITY });
+        div()
+            .absolute()
+            .bottom(theme::s_16())
+            .left_0()
+            .right_0()
+            .flex()
+            .justify_center()
+            .child(
+                div()
+                    .id("selection-glass")
+                    .debug_selector(|| "selection-glass".to_owned())
+                    .occlude()
+                    .px(theme::s_12())
+                    .py(theme::s_8())
+                    .rounded(theme::R_FULL)
+                    .glass_bar()
+                    .child(self.selection_actions(layout, None, cx))
+                    .map(|bar| crate::motion::appear(bar, "selection-glass-in", 0., 8.)),
+            )
+            .into_any_element()
+    }
+
+    /// The selection's buttons in `layout`. `probe` measures them for the pane row
+    /// ([`Self::info_probe`]); there is none where they float.
+    fn selection_actions(
+        &self,
+        layout: SelectionLayout,
+        probe: Option<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         // Split view with both sides on different folders: Copy to/Move to take the room of the
         // regular buttons. Same folder: they'd copy items onto themselves, so they're left out and
         // the regular buttons come back. The ones the user hid aren't drawn at all.
         let order = self.selection_order();
         if layout.folded() {
-            return self.render_folded_selection(cx);
+            return Self::render_folded_selection(probe, cx);
         }
         let shows = |act: Act| {
             order
@@ -562,7 +656,7 @@ impl Explorer {
         let mut row = div()
             .debug_selector(|| "selection-actions".to_owned())
             .relative()
-            .child(self.info_probe())
+            .children(probe)
             .flex()
             .min_w_0()
             .items_center()
@@ -915,11 +1009,11 @@ impl Explorer {
 
     /// The selection in a narrow pane: "⋯" alone, which opens the selection's context menu under
     /// it: open, cut, copy, rename, delete, copy or move to the other side are all there.
-    fn render_folded_selection(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_folded_selection(probe: Option<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
         div()
             .debug_selector(|| "selection-actions".to_owned())
             .relative()
-            .child(self.info_probe())
+            .children(probe)
             .flex()
             .flex_none()
             .items_center()

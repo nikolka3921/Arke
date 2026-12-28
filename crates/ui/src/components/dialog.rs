@@ -15,7 +15,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::chrome::ChromeExt as _;
 use crate::motion;
-use crate::theme::{self, UiFont as _};
+use crate::theme::{self, Floating as _, UiFont as _};
 
 actions!(
     dialog,
@@ -298,8 +298,7 @@ impl RenderOnce for Dialog {
             .flex_col()
             .gap(theme::dialog_gap())
             .rounded(theme::r_12())
-            .bg(theme::overlay())
-            .shadow(theme::elev_3())
+            .floating(theme::elev_3())
             .ui_font()
             .text_size(theme::fs_14())
             .text_color(theme::text())

@@ -51,6 +51,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<Workspace>, Entity<Explorer>, &mut V
     fs.insert_dir(HERE, entries);
     fs.insert_many(OTHER, 2);
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), HERE);
+    use_glass(cx, false);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(HERE));
     cx.simulate_resize(size(px(1600.), px(900.)));

@@ -1380,3 +1380,6 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
     color.a *= input.opacity * saturate(0.5 - distance);
     return color;
 }
+
+// Arke: panes of glass.
+#include "glass.hlsl"

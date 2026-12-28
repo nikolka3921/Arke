@@ -202,6 +202,10 @@ for:
   Fedora (Cantarell). A weight its axis reaches is now loaded once as its own font, shaped at
   that weight by cosmic-text and drawn with swash at it.
 
+- `src/shaders_glass.wgsl`, `src/wgpu_renderer/glass.rs`, `src/wgpu_renderer.rs`: the same panes of
+  glass as gpui-pre-windows draws. A surface that can't be copied from gets a plain tinted pane.
+  Tests: `wgpu_renderer::glass`.
+
 ## gpui-pre-windows 0.3.14
 
 Zed's Windows platform crate (Apache-2.0), unchanged except for:
@@ -960,6 +964,13 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   upstream answered with an empty rectangle, which Arke saved as the window's place (#1754).
   Test: `a_destroyed_window_keeps_its_last_placement`.
 
+- `src/glass.hlsl`, `src/directx_renderer/glass.rs`, `src/directx_renderer.rs`, `build.rs`: draws
+  gpui-pre's panes of glass. The frame so far is copied, blurred at a reduced size in two passes
+  and drawn through the pane's shape. Tests: `directx_renderer::glass` (on WARP).
+- `src/window.rs` `set_background_appearance`: Mica and Acrylic (`DWMWA_SYSTEMBACKDROP_TYPE`) and the
+  plain or blurred transparency (`SetWindowCompositionAttribute`) replace each other. Upstream left
+  the one a window had on when it changed to the other.
+
 ## accesskit_windows 0.34.0
 
 AccessKit's Windows adapter (MIT OR Apache-2.0), which gpui-pre-windows uses, unchanged except
@@ -1306,6 +1317,11 @@ With them, tests read what a screen reader is given through `Window::debug_a11y_
   (nothing by default; gpui-pre-windows keeps the size in a `Cell` and answers
   `WM_GETMINMAXINFO` with it): the smallest size follows the interface's scale, which is read
   after the first window opened and can change later (#480). Worth offering upstream.
+
+- `src/glass.rs`, `src/scene.rs`, `src/window.rs` `Window::paint_glass`, `src/style.rs`
+  `Style::glass`, `src/styled.rs` `Styled::glass`: a pane of glass, a primitive that shows what was
+  drawn under it blurred, and bent at its edge, with a tint, a rim and a shadow. Each pane is a
+  batch of its own, and what is drawn after it over the same place goes on a later layer.
 
 The `examples`, `tests` and `benches` folders and their
 `Cargo.toml` entries are left out. Offered upstream; drop this copy once a gpui-pre has it.

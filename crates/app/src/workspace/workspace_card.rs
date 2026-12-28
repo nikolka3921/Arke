@@ -27,7 +27,7 @@ use crate::motion;
 use crate::redraw::Stores;
 use crate::saved_workspaces::{WorkspaceStore, clean_name, same_name};
 use crate::text_input::{InputEvent, TextInput};
-use crate::theme::{self, UiFont as _};
+use crate::theme::{self, Floating as _, UiFont as _};
 use crate::workspace_icon::{self, GLYPHS, WorkspaceIcon};
 
 actions!(workspace_card, [CardNext, CardPrev, CardClose]);
@@ -680,8 +680,7 @@ impl Render for WorkspaceCard {
             .flex_col()
             .gap(theme::s_8())
             .rounded(theme::r_12())
-            .bg(theme::overlay())
-            .shadow(theme::elev_menu())
+            .floating(theme::elev_menu())
             .ui_font()
             .text_size(theme::fs_13())
             .text_color(theme::text())

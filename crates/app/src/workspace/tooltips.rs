@@ -13,7 +13,7 @@ use gpui::{
 };
 
 use crate::a11y::A11yExt as _;
-use crate::theme::{self, UiFont as _};
+use crate::theme::{self, Floating as _, UiFont as _};
 
 /// Plain text tooltip.
 pub(crate) struct Tooltip {
@@ -185,8 +185,7 @@ pub(crate) fn tooltip_card(content: impl IntoElement, long: bool) -> AnyElement 
         .py(theme::s_4())
         .when(long, |d| d.w(theme::tooltip_max_w()))
         .rounded(theme::r_8())
-        .bg(theme::overlay())
-        .shadow(theme::elev_tooltip())
+        .floating(theme::elev_tooltip())
         .ui_font()
         .text_size(theme::fs_12())
         .text_color(theme::text())

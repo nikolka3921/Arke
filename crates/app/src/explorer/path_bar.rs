@@ -54,7 +54,7 @@ use crate::folder_icon::folder_icon;
 use crate::keynav::step_around;
 use crate::shell::Place;
 use crate::text_input::TextInput;
-use crate::theme::{self, UiFont as _};
+use crate::theme::{self, Floating as _, UiFont as _};
 
 actions!(
     explorer,
@@ -1298,7 +1298,7 @@ impl Explorer {
             .px(theme::s_4())
             .rounded(theme::r_8())
             .border_1()
-            .bg(fill)
+            .glass_or(fill)
             .border_color(line)
             .child(capture);
         if self.path_bar.editing {
@@ -2141,8 +2141,7 @@ fn menu_panel(id: &'static str) -> gpui::Stateful<gpui::Div> {
         .flex_col()
         .py(theme::s_4())
         .rounded(theme::r_12())
-        .bg(theme::overlay())
-        .shadow(theme::elev_menu())
+        .floating(theme::elev_menu())
         .ui_font()
         .text_size(theme::fs_14())
         .text_color(theme::text())

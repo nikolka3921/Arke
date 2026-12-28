@@ -169,7 +169,33 @@ impl Explorer {
             self.flow_reveal(ix, strategy);
             return;
         }
-        self.scroll.scroll_to_item(self.row_at(ix), strategy);
+        let mut row = self.row_at(ix);
+        if matches!(strategy, ScrollStrategy::Nearest) && self.selection_floats() {
+            row += self.rows_under_floating(row);
+        }
+        self.scroll.scroll_to_item(row, strategy);
+    }
+
+    /// How many more rows to bring into view with `row`, for it to be clear of the selection's
+    /// buttons floating over the list's bottom: none when it is, or when that would push `row` off
+    /// the top.
+    fn rows_under_floating(&self, row: usize) -> usize {
+        let scroll = self.scroll.0.borrow();
+        let rows = self.measured.laid_items;
+        let Some(size) = scroll.last_item_size.filter(|_| rows > 0) else {
+            return 0;
+        };
+        let (shown, tall) = (size.item.height, size.contents.height / rows as f32);
+        let covered = Self::floating_height();
+        let bottom = tall * (row + 1) as f32 + scroll.base_handle.offset().y;
+        if tall <= gpui::px(0.) || bottom <= shown - covered {
+            return 0;
+        }
+        let more = (covered / tall).ceil() as usize;
+        if tall * (more + 1) as f32 > shown {
+            return 0;
+        }
+        more.min(rows.saturating_sub(row + 1))
     }
 
     /// The row of the list, as laid out, that item `ix` is in.

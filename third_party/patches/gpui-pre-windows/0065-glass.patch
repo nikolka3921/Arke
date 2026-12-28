@@ -1,0 +1,876 @@
+Panes of glass: copy, blur and draw what is under gpui-pre's glass with Direct3D.
+
+diff --git a/build.rs b/build.rs
+index 4b5c3d66d7603809a02f1b4723484678399c7f12..1123fbe26aad544648bb37b9450c5096a0e638c6 100644
+--- a/build.rs
++++ b/build.rs
+@@ -26,6 +26,11 @@ mod shader_compilation {
+         let out_dir = std::env::var("OUT_DIR").unwrap();
+ 
+         println!("cargo:rerun-if-changed={}", shader_path.display());
++        // Arke: included by it.
++        println!(
++            "cargo:rerun-if-changed={}",
++            shader_path.with_file_name("glass.hlsl").display()
++        );
+ 
+         // Check if fxc.exe is available
+         let fxc_path = find_fxc_compiler();
+@@ -40,6 +45,11 @@ mod shader_compilation {
+             "monochrome_sprite",
+             "subpixel_sprite",
+             "polychrome_sprite",
++            // Arke: the passes of a pane of glass.
++            "glass",
++            "glass_downsample",
++            "glass_blur_x",
++            "glass_blur_y",
+         ];
+ 
+         let rust_binding_path = format!("{}/shaders_bytes.rs", out_dir);
+diff --git a/src/directx_renderer.rs b/src/directx_renderer.rs
+index 160e51958b767e96ca293d912933b394ae331c7f..7d65e41f2681e23a363db2904501f71532a7cff6 100644
+--- a/src/directx_renderer.rs
++++ b/src/directx_renderer.rs
+@@ -26,6 +26,9 @@ use windows::{
+     core::{HSTRING, Interface},
+ };
+ 
++// Arke: panes of glass.
++mod glass;
++
+ use crate::directx_renderer::shader_resources::{RawShaderBytes, ShaderModule, ShaderTarget};
+ use crate::*;
+ use gpui::*;
+@@ -118,6 +121,8 @@ struct DirectXRenderPipelines {
+     /// Arke: shared textures are drawn as polychrome sprites covering the whole texture, one at a
+     /// time (each has its own texture), from a buffer of their own so the scene's sprites stay.
+     surface_sprites: PipelineState<PolychromeSprite>,
++    /// Arke: panes of glass.
++    glass: glass::GlassPipeline,
+ }
+ 
+ struct DirectXGlobalElements {
+@@ -607,6 +612,12 @@ impl DirectXRenderer {
+             depth_scale,
+         )?;
+         self.upload_scene_buffers(scene)?;
++        // Arke: the textures panes of glass are drawn with, while there are any.
++        self.pipelines.glass.prepare(
++            &self.devices.as_ref().context("devices missing")?.device,
++            size(self.width, self.height),
++            !scene.glasses.is_empty(),
++        )?;
+ 
+         let annotation = self
+             .devices
+@@ -622,7 +633,8 @@ impl DirectXRenderer {
+                     HSTRING::from(format!("opaque quads ({})", scene.quads.len())),
+                 )
+             });
+-            self.draw_opaque_quads(scene.quads.len())?;
++            // Arke: up to the first pane of glass, if there is one.
++            self.draw_opaque_quads(scene.opaque_pass(0, 0))?;
+         }
+ 
+         // Arke: rings this frame doesn't draw are let go after it (nothing to do without any).
+@@ -671,6 +683,16 @@ impl DirectXRenderer {
+                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
+                 // Native views are only composited on macOS.
+                 PrimitiveBatch::NativeViews(_) => Ok(()),
++                // Arke: the opaque pass stopped at this pane; it goes on to the next one.
++                PrimitiveBatch::Glass(index) => {
++                    self.draw_glass(&scene.glasses[index]).and_then(|()| {
++                        if !has_opaque_rectangles {
++                            return Ok(());
++                        }
++                        self.set_viewport_depth_range(0.0, 1.0)?;
++                        self.draw_opaque_quads(scene.opaque_pass(quad_cursor as usize, index + 1))
++                    })
++                }
+             }
+             .with_context(|| {
+                 format!(
+@@ -789,7 +811,29 @@ impl DirectXRenderer {
+         Ok(())
+     }
+ 
+-    fn draw_opaque_quads(&self, quad_count: usize) -> Result<()> {
++    /// Arke: a pane of glass over what the frame has so far.
++    fn draw_glass(&self, glass: &Glass) -> Result<()> {
++        let Some(plan) = GlassPlan::new(glass, size(self.width, self.height)) else {
++            return Ok(());
++        };
++        let devices = self.devices.as_ref().context("devices missing")?;
++        let resources = self.resources.as_ref().context("resources missing")?;
++        self.pipelines.glass.draw(
++            &devices.device_context,
++            resources
++                .render_target
++                .as_ref()
++                .context("render target missing")?,
++            &resources.render_target_view,
++            resources.depth_stencil_view.as_ref(),
++            resources.viewport,
++            &self.globals.sampler,
++            &plan,
++        )
++    }
++
++    // Arke: takes a range; upstream always draws every quad.
++    fn draw_opaque_quads(&self, quads: Range<usize>) -> Result<()> {
+         let devices = self.devices.as_ref().context("devices missing")?;
+         self.pipelines.opaque_quad_pipeline.draw(
+             &devices.device_context,
+@@ -798,7 +842,7 @@ impl DirectXRenderer {
+                 .batch_params_buffer
+                 .as_ref()
+                 .context("batch params buffer missing")?,
+-            quad_count as u32,
++            quads.start as u32..quads.end as u32,
+         )
+     }
+ 
+@@ -1400,6 +1444,7 @@ pub(crate) struct PipelineShaders {
+     mono_sprites: PipelineShader,
+     subpixel_sprites: PipelineShader,
+     poly_sprites: PipelineShader,
++    glass: glass::GlassShaders,
+ }
+ 
+ impl PipelineShaders {
+@@ -1446,6 +1491,7 @@ impl PipelineShaders {
+                 ShaderModule::PolychromeSprite,
+                 create_blend_state(device)?,
+             )?,
++            glass: glass::GlassShaders::new(device)?,
+         })
+     }
+ }
+@@ -1529,6 +1575,7 @@ impl DirectXRenderPipelines {
+             subpixel_sprites,
+             poly_sprites,
+             surface_sprites,
++            glass: glass::GlassPipeline::new(&shaders.glass),
+         })
+     }
+ }
+@@ -1968,22 +2015,24 @@ impl OpaqueQuadPipeline {
+         }
+     }
+ 
+-    /// Draws every quad, last first. The vertex shader drops all but opaque
++    /// Draws `quads`, last first. The vertex shader drops all but opaque
+     /// rectangles.
+     fn draw(
+         &self,
+         device_context: &ID3D11DeviceContext,
+         quad_pipeline: &PipelineState<Quad>,
+         batch_params_buffer: &ID3D11Buffer,
+-        quad_count: u32,
++        // Arke: a range, for frames with glass (`Scene::opaque_pass`).
++        quads: Range<u32>,
+     ) -> Result<()> {
++        let quad_count = quads.len() as u32;
+         if quad_count == 0 {
+             return Ok(());
+         }
+-        quad_pipeline.ensure_range(0, quad_count)?;
++        quad_pipeline.ensure_range(quads.start, quad_count)?;
+         // Drawing front to back lets the depth test skip pixels that a later
+         // quad already covers.
+-        update_batch_start(device_context, batch_params_buffer, quad_count - 1)?;
++        update_batch_start(device_context, batch_params_buffer, quads.end - 1)?;
+         set_pipeline_state(
+             device_context,
+             slice::from_ref(&quad_pipeline.instances.view),
+@@ -2527,6 +2576,11 @@ pub(crate) mod shader_resources {
+         MonochromeSprite,
+         SubpixelSprite,
+         PolychromeSprite,
++        // Arke: the passes of a pane of glass (`glass.hlsl`).
++        Glass,
++        GlassDownsample,
++        GlassBlurX,
++        GlassBlurY,
+     }
+ 
+     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
+@@ -2600,6 +2654,22 @@ pub(crate) mod shader_resources {
+                     ShaderTarget::Vertex => POLYCHROME_SPRITE_VERTEX_BYTES,
+                     ShaderTarget::Fragment => POLYCHROME_SPRITE_FRAGMENT_BYTES,
+                 },
++                ShaderModule::Glass => match target {
++                    ShaderTarget::Vertex => GLASS_VERTEX_BYTES,
++                    ShaderTarget::Fragment => GLASS_FRAGMENT_BYTES,
++                },
++                ShaderModule::GlassDownsample => match target {
++                    ShaderTarget::Vertex => GLASS_DOWNSAMPLE_VERTEX_BYTES,
++                    ShaderTarget::Fragment => GLASS_DOWNSAMPLE_FRAGMENT_BYTES,
++                },
++                ShaderModule::GlassBlurX => match target {
++                    ShaderTarget::Vertex => GLASS_BLUR_X_VERTEX_BYTES,
++                    ShaderTarget::Fragment => GLASS_BLUR_X_FRAGMENT_BYTES,
++                },
++                ShaderModule::GlassBlurY => match target {
++                    ShaderTarget::Vertex => GLASS_BLUR_Y_VERTEX_BYTES,
++                    ShaderTarget::Fragment => GLASS_BLUR_Y_FRAGMENT_BYTES,
++                },
+             };
+             Self { inner: bytes }
+         }
+@@ -2680,6 +2750,10 @@ pub(crate) mod shader_resources {
+                 ShaderModule::MonochromeSprite => "monochrome_sprite",
+                 ShaderModule::SubpixelSprite => "subpixel_sprite",
+                 ShaderModule::PolychromeSprite => "polychrome_sprite",
++                ShaderModule::Glass => "glass",
++                ShaderModule::GlassDownsample => "glass_downsample",
++                ShaderModule::GlassBlurX => "glass_blur_x",
++                ShaderModule::GlassBlurY => "glass_blur_y",
+             }
+         }
+     }
+@@ -2876,7 +2950,7 @@ mod tests {
+     use windows::Win32::Foundation::HMODULE;
+ 
+     /// A software device, so the tests don't depend on this machine's GPU.
+-    fn warp_device() -> Option<ID3D11Device> {
++    pub(super) fn warp_device() -> Option<ID3D11Device> {
+         let mut device: Option<ID3D11Device> = None;
+         unsafe {
+             D3D11CreateDevice(
+diff --git a/src/directx_renderer/glass.rs b/src/directx_renderer/glass.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..182a11a7c1e9d0722e31bd91fb61e45f5a3426ef
+--- /dev/null
++++ b/src/directx_renderer/glass.rs
+@@ -0,0 +1,381 @@
++//! Arke: draws panes of glass (`gpui::Glass`), each in up to four passes: the part of the frame it
++//! shows is copied, shrunk, blurred across and down, and drawn back over the frame (`glass.hlsl`).
++
++use super::*;
++
++/// The shaders and states of the four passes, for one device (see [`PipelineShaders`]).
++#[derive(Clone)]
++pub(super) struct GlassShaders {
++    downsample: PipelineShader,
++    blur_x: PipelineShader,
++    blur_y: PipelineShader,
++    pane: PipelineShader,
++}
++
++impl GlassShaders {
++    pub(super) fn new(device: &ID3D11Device) -> Result<Self> {
++        // Every pass writes the color it means to leave, so none of them blends.
++        let shader = |module| {
++            PipelineShader::depth_tested(device, module, create_opaque_blend_state(device)?)
++        };
++        Ok(Self {
++            downsample: shader(ShaderModule::GlassDownsample)?,
++            blur_x: shader(ShaderModule::GlassBlurX)?,
++            blur_y: shader(ShaderModule::GlassBlurY)?,
++            pane: shader(ShaderModule::Glass)?,
++        })
++    }
++}
++
++/// What a window draws its glass with. The textures take up to 6 bytes per window pixel, so they
++/// are there only while frames have glass.
++pub(super) struct GlassPipeline {
++    shaders: GlassShaders,
++    textures: Option<GlassTextures>,
++}
++
++struct GlassTextures {
++    frame_size: Size<u32>,
++    params: Option<ID3D11Buffer>,
++    /// The frame as it was before the pane.
++    copy: ID3D11Texture2D,
++    copy_view: Option<ID3D11ShaderResourceView>,
++    scratch: [ScratchTexture; 2],
++}
++
++struct ScratchTexture {
++    view: Option<ID3D11ShaderResourceView>,
++    target: Option<ID3D11RenderTargetView>,
++}
++
++impl GlassPipeline {
++    pub(super) fn new(shaders: &GlassShaders) -> Self {
++        Self {
++            shaders: shaders.clone(),
++            textures: None,
++        }
++    }
++
++    /// Makes the textures for a frame of `frame_size` if it has glass, or lets them go.
++    pub(super) fn prepare(
++        &mut self,
++        device: &ID3D11Device,
++        frame_size: Size<u32>,
++        needed: bool,
++    ) -> Result<()> {
++        if !needed {
++            self.textures = None;
++        } else if self
++            .textures
++            .as_ref()
++            .is_none_or(|textures| textures.frame_size != frame_size)
++        {
++            self.textures = None;
++            self.textures = Some(GlassTextures::new(device, frame_size)?);
++        }
++        Ok(())
++    }
++
++    /// Draws one pane over `render_target`. Leaves `frame_target` and `depth` bound; the caller sets the
++    /// viewport again.
++    pub(super) fn draw(
++        &self,
++        device_context: &ID3D11DeviceContext,
++        render_target: &ID3D11Texture2D,
++        frame_target: &Option<ID3D11RenderTargetView>,
++        depth: Option<&ID3D11DepthStencilView>,
++        frame_viewport: D3D11_VIEWPORT,
++        sampler: &Option<ID3D11SamplerState>,
++        plan: &GlassPlan,
++    ) -> Result<()> {
++        let textures = self.textures.as_ref().context("glass textures missing")?;
++        let params = textures.params.as_ref().context("glass params missing")?;
++        update_buffer(device_context, params, slice::from_ref(&plan.params))?;
++
++        let copied = D3D11_BOX {
++            left: plan.copy.left,
++            top: plan.copy.top,
++            front: 0,
++            right: plan.copy.right,
++            bottom: plan.copy.bottom,
++            back: 1,
++        };
++        unsafe {
++            device_context.CopySubresourceRegion(
++                &textures.copy,
++                0,
++                plan.copy.left,
++                plan.copy.top,
++                0,
++                render_target,
++                0,
++                Some(&copied),
++            );
++            device_context.VSSetConstantBuffers(2, Some(slice::from_ref(&textures.params)));
++            device_context.PSSetConstantBuffers(2, Some(slice::from_ref(&textures.params)));
++            device_context.PSSetSamplers(0, Some(slice::from_ref(sampler)));
++        }
++
++        let [first, second] = &textures.scratch;
++        if plan.blurred {
++            let viewport = D3D11_VIEWPORT {
++                TopLeftX: 0.0,
++                TopLeftY: 0.0,
++                Width: plan.params.scratch_size[0],
++                Height: plan.params.scratch_size[1],
++                MinDepth: 0.0,
++                MaxDepth: 1.0,
++            };
++            unsafe { device_context.RSSetViewports(Some(slice::from_ref(&viewport))) };
++            for (shader, source, target) in [
++                (&self.shaders.downsample, &textures.copy_view, first),
++                (&self.shaders.blur_x, &first.view, second),
++                (&self.shaders.blur_y, &second.view, first),
++            ] {
++                unsafe {
++                    device_context.OMSetRenderTargets(Some(slice::from_ref(&target.target)), None);
++                }
++                draw_pass(device_context, shader, source, &None);
++            }
++        }
++
++        unsafe {
++            // Without the depth buffer: only what is under the pane has been drawn so far, and at
++            // the depth of the pass, 0, no pixel would pass the test.
++            device_context.OMSetRenderTargets(Some(slice::from_ref(frame_target)), None);
++            device_context.RSSetViewports(Some(slice::from_ref(&frame_viewport)));
++        }
++        draw_pass(
++            device_context,
++            &self.shaders.pane,
++            &textures.copy_view,
++            &first.view,
++        );
++        unsafe { device_context.OMSetRenderTargets(Some(slice::from_ref(frame_target)), depth) };
++        Ok(())
++    }
++}
++
++/// Draws one rectangle that reads `source` and `blurred`, and unbinds them so that a later pass can
++/// draw to them.
++fn draw_pass(
++    device_context: &ID3D11DeviceContext,
++    shader: &PipelineShader,
++    source: &Option<ID3D11ShaderResourceView>,
++    blurred: &Option<ID3D11ShaderResourceView>,
++) {
++    set_pipeline_state(
++        device_context,
++        &[None],
++        D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP,
++        &shader.vertex,
++        &shader.fragment,
++        &shader.blend_state,
++        &shader.depth_stencil_state,
++    );
++    unsafe {
++        device_context.PSSetShaderResources(0, Some(slice::from_ref(source)));
++        device_context.PSSetShaderResources(4, Some(slice::from_ref(blurred)));
++        device_context.Draw(4, 0);
++        device_context.PSSetShaderResources(0, Some(&[None]));
++        device_context.PSSetShaderResources(4, Some(&[None]));
++    }
++}
++
++impl GlassTextures {
++    fn new(device: &ID3D11Device, frame_size: Size<u32>) -> Result<Self> {
++        let (copy, copy_view) = create_texture(device, frame_size, D3D11_BIND_SHADER_RESOURCE.0)?;
++        let scratch = || -> Result<ScratchTexture> {
++            let (texture, view) = create_texture(
++                device,
++                scratch_size(frame_size),
++                D3D11_BIND_SHADER_RESOURCE.0 | D3D11_BIND_RENDER_TARGET.0,
++            )?;
++            let mut target = None;
++            unsafe { device.CreateRenderTargetView(&texture, None, Some(&mut target)) }?;
++            Ok(ScratchTexture { view, target })
++        };
++        Ok(Self {
++            frame_size,
++            params: create_constant_buffer::<GlassParams>(device)?,
++            copy,
++            copy_view,
++            scratch: [scratch()?, scratch()?],
++        })
++    }
++}
++
++fn create_texture(
++    device: &ID3D11Device,
++    size: Size<u32>,
++    bind_flags: i32,
++) -> Result<(ID3D11Texture2D, Option<ID3D11ShaderResourceView>)> {
++    let desc = D3D11_TEXTURE2D_DESC {
++        Width: size.width,
++        Height: size.height,
++        MipLevels: 1,
++        ArraySize: 1,
++        Format: RENDER_TARGET_FORMAT,
++        SampleDesc: DXGI_SAMPLE_DESC {
++            Count: 1,
++            Quality: 0,
++        },
++        Usage: D3D11_USAGE_DEFAULT,
++        BindFlags: bind_flags as u32,
++        CPUAccessFlags: 0,
++        MiscFlags: 0,
++    };
++    let mut texture = None;
++    unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture)) }?;
++    let texture = texture.context("creating a glass texture")?;
++    let mut view = None;
++    unsafe { device.CreateShaderResourceView(&texture, None, Some(&mut view)) }?;
++    Ok((texture, view))
++}
++
++#[cfg(test)]
++mod tests {
++    // Named, since gpui's own `test` comes with the glob.
++    use core::prelude::v1::test;
++
++    use super::*;
++
++    const SIZE: Size<u32> = Size {
++        width: 64,
++        height: 64,
++    };
++
++    /// Draws a pane over a frame that is red on the left half and blue on the right, and returns
++    /// the frame's pixels (BGRA).
++    fn pane_over_two_colors(style: GlassStyle) -> Result<Option<Vec<[u8; 4]>>> {
++        let Some(device) = super::super::tests::warp_device() else {
++            return Ok(None);
++        };
++        let context = unsafe { device.GetImmediateContext() }?;
++        let (frame, _) = create_texture(
++            &device,
++            SIZE,
++            D3D11_BIND_SHADER_RESOURCE.0 | D3D11_BIND_RENDER_TARGET.0,
++        )?;
++        let mut target = None;
++        unsafe { device.CreateRenderTargetView(&frame, None, Some(&mut target)) }?;
++        let view = target.clone().context("no render target view")?;
++        let context1: ID3D11DeviceContext1 = context.cast()?;
++        let left = RECT {
++            left: 0,
++            top: 0,
++            right: 32,
++            bottom: 64,
++        };
++        unsafe {
++            context.ClearRenderTargetView(&view, &[0.0, 0.0, 1.0, 1.0]);
++            context1.ClearView(&view, &[1.0, 0.0, 0.0, 1.0], Some(&[left]));
++        }
++        set_rasterizer_state(&device, &context)?;
++        let viewport = set_viewport(&context, 64.0, 64.0);
++        // As in a frame with opaque rectangles, whose depth buffer starts at 0.
++        let (_, depth) = create_depth_stencil_texture_and_view(&device, SIZE.width, SIZE.height)?;
++        let depth = depth.context("no depth stencil view")?;
++        unsafe { context.ClearDepthStencilView(&depth, D3D11_CLEAR_DEPTH.0, 0.0, 0) };
++        let globals = DirectXGlobalElements::new(&device)?;
++
++        let bounds = Bounds {
++            origin: point(ScaledPixels::from(16.0), ScaledPixels::from(16.0)),
++            size: size(ScaledPixels::from(32.0), ScaledPixels::from(32.0)),
++        };
++        let mask = Bounds {
++            origin: point(ScaledPixels::from(0.0), ScaledPixels::from(0.0)),
++            size: size(ScaledPixels::from(64.0), ScaledPixels::from(64.0)),
++        };
++        let pane = Glass::new(
++            bounds,
++            Corners::all(ScaledPixels::from(8.0)),
++            ContentMask { bounds: mask },
++            &style,
++            1.0,
++            1.0,
++        );
++        let plan = GlassPlan::new(&pane, SIZE).context("the pane doesn't show")?;
++        let mut pipeline = GlassPipeline::new(&GlassShaders::new(&device)?);
++        pipeline.prepare(&device, SIZE, true)?;
++        pipeline.draw(
++            &context,
++            &frame,
++            &target,
++            Some(&depth),
++            viewport,
++            &globals.sampler,
++            &plan,
++        )?;
++
++        let mut desc = D3D11_TEXTURE2D_DESC::default();
++        unsafe { frame.GetDesc(&mut desc) };
++        desc.Usage = D3D11_USAGE_STAGING;
++        desc.BindFlags = 0;
++        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
++        let mut staging = None;
++        unsafe { device.CreateTexture2D(&desc, None, Some(&mut staging)) }?;
++        let staging = staging.context("creating staging texture")?;
++        let mut pixels = Vec::new();
++        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
++        unsafe {
++            context.CopyResource(&staging, &frame);
++            context.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
++            for row in 0..64usize {
++                let start = (mapped.pData as *const u8).add(row * mapped.RowPitch as usize);
++                let row = slice::from_raw_parts(start.cast::<[u8; 4]>(), 64);
++                pixels.extend_from_slice(row);
++            }
++            context.Unmap(&staging, 0);
++        }
++        Ok(Some(pixels))
++    }
++
++    fn clear_glass() -> GlassStyle {
++        GlassStyle {
++            blur: px(0.0),
++            refraction: px(0.0),
++            lens: px(8.0),
++            saturation: 1.0,
++            tint: Hsla::default(),
++            backing: 0.,
++            rim: Hsla::default(),
++            rim_width: px(0.0),
++            shadow: Hsla::default(),
++            shadow_blur: px(0.0),
++            shadow_offset: px(0.0),
++        }
++    }
++
++    #[test]
++    fn clear_glass_leaves_the_frame_as_it_was() -> Result<()> {
++        let Some(pixels) = pane_over_two_colors(clear_glass())? else {
++            return Ok(());
++        };
++        for (index, pixel) in pixels.iter().enumerate() {
++            let expected = if index % 64 < 32 {
++                [0, 0, 255, 255]
++            } else {
++                [255, 0, 0, 255]
++            };
++            assert_eq!(*pixel, expected, "pixel {}, {}", index % 64, index / 64);
++        }
++        Ok(())
++    }
++
++    #[test]
++    fn blurred_glass_mixes_colors_inside_the_pane_only() -> Result<()> {
++        let Some(pixels) = pane_over_two_colors(GlassStyle {
++            blur: px(6.0),
++            ..clear_glass()
++        })?
++        else {
++            return Ok(());
++        };
++        let [blue, _, red, alpha] = pixels[32 * 64 + 30];
++        assert!(blue > 60 && red > 60, "inside: red {red}, blue {blue}");
++        assert_eq!(alpha, 255);
++        assert_eq!(pixels[8 * 64 + 30], [0, 0, 255, 255], "above the pane");
++        Ok(())
++    }
++}
+diff --git a/src/glass.hlsl b/src/glass.hlsl
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae6ecaa7b5790897d0183fd91f9c6fb6c100425d
+--- /dev/null
++++ b/src/glass.hlsl
+@@ -0,0 +1,201 @@
++// Arke: panes of glass (`gpui::Glass`). Their passes read their numbers from one constant buffer
++// (`gpui::GlassParams`) and the frame's colors from a copy. `shaders_glass.wgsl` in gpui-pre-wgpu
++// is its counterpart; keep the two in step.
++//
++// The frame's colors are premultiplied, and so are the copies.
++
++cbuffer GlassParams: register(b2) {
++    float4 glass_shape;
++    float4 glass_corner_radii;
++    float4 glass_target;
++    float4 glass_region;
++    float4 glass_tint;
++    float4 glass_rim;
++    float4 glass_shadow;
++    float2 glass_frame_size;
++    float2 glass_scratch_size;
++    float glass_scratch_blur;
++    float glass_downsample;
++    float glass_blur_mix;
++    float glass_opacity;
++    float glass_refraction;
++    float glass_lens;
++    float glass_saturation;
++    float glass_rim_width;
++    float glass_shadow_blur;
++    float glass_shadow_offset;
++    float glass_backing;
++    float glass_pad;
++};
++
++// `t_sprite` is the copy of the frame, or what the pass before drew. The paths' buffers stay bound
++// to t2 and t3 for the whole frame.
++Texture2D<float4> t_glass_blurred: register(t4);
++
++float4 glass_corner_position(uint vertex_id, float4 rect, float2 size) {
++    float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
++    float2 position = lerp(rect.xy, rect.zw, unit_vertex);
++    return float4(position / size * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
++}
++
++// The blur passes draw the copied region, shrunk, from the scratch textures' top left corner on.
++float4 glass_scratch_position(uint vertex_id) {
++    float4 rect = float4(floor(glass_region.xy / glass_downsample),
++                         ceil(glass_region.zw / glass_downsample));
++    return glass_corner_position(vertex_id, rect, glass_scratch_size);
++}
++
++float4 glass_downsample_vertex(uint vertex_id: SV_VertexID): SV_Position {
++    return glass_scratch_position(vertex_id);
++}
++
++float4 glass_blur_x_vertex(uint vertex_id: SV_VertexID): SV_Position {
++    return glass_scratch_position(vertex_id);
++}
++
++float4 glass_blur_y_vertex(uint vertex_id: SV_VertexID): SV_Position {
++    return glass_scratch_position(vertex_id);
++}
++
++float4 glass_vertex(uint vertex_id: SV_VertexID): SV_Position {
++    return glass_corner_position(vertex_id, glass_target, glass_frame_size);
++}
++
++// The copy of the frame at a frame position. Outside the region is what an earlier pane left.
++float4 glass_sample_copy(float2 position) {
++    float2 inside = clamp(position, glass_region.xy + 0.5, glass_region.zw - 0.5);
++    return t_sprite.SampleLevel(s_sprite, inside / glass_frame_size, 0.0);
++}
++
++float2 glass_scratch_uv(float2 position) {
++    float2 inside = clamp(position, floor(glass_region.xy / glass_downsample) + 0.5,
++                          ceil(glass_region.zw / glass_downsample) - 0.5);
++    return inside / glass_scratch_size;
++}
++
++// Each sample is the average of 2 x 2 pixels, so half as many across cover the whole square.
++float4 glass_downsample_fragment(float4 position: SV_Position): SV_Target {
++    float2 corner = floor(position.xy) * glass_downsample;
++    int steps = int(glass_downsample * 0.5);
++    float4 sum = float4(0.0, 0.0, 0.0, 0.0);
++    [loop] for (int y = 0; y < steps; y++) {
++        [loop] for (int x = 0; x < steps; x++) {
++            sum += glass_sample_copy(corner + float2(float(x), float(y)) * 2.0 + 1.0);
++        }
++    }
++    return sum / float(steps * steps);
++}
++
++float4 glass_blurred_along(float2 position, float2 direction) {
++    int reach = int(ceil(glass_scratch_blur * 3.0));
++    float falloff = -0.5 / (glass_scratch_blur * glass_scratch_blur);
++    float4 sum = t_sprite.SampleLevel(s_sprite, glass_scratch_uv(position), 0.0);
++    float total = 1.0;
++    [loop] for (int i = 1; i <= reach; i++) {
++        float offset = float(i);
++        float weight = exp(falloff * offset * offset);
++        sum += weight * t_sprite.SampleLevel(s_sprite, glass_scratch_uv(position + direction * offset), 0.0);
++        sum += weight * t_sprite.SampleLevel(s_sprite, glass_scratch_uv(position - direction * offset), 0.0);
++        total += 2.0 * weight;
++    }
++    return sum / total;
++}
++
++float4 glass_blur_x_fragment(float4 position: SV_Position): SV_Target {
++    return glass_blurred_along(position.xy, float2(1.0, 0.0));
++}
++
++float4 glass_blur_y_fragment(float4 position: SV_Position): SV_Target {
++    return glass_blurred_along(position.xy, float2(0.0, 1.0));
++}
++
++struct GlassEdge {
++    // Negative inside the pane.
++    float dist;
++    // Away from the pane.
++    float2 normal;
++};
++
++GlassEdge glass_edge_at(float2 position) {
++    float2 half_size = glass_shape.zw * 0.5;
++    float2 from_center = position - glass_shape.xy - half_size;
++    float2 side = float2(from_center.x >= 0.0 ? 1.0 : -1.0, from_center.y >= 0.0 ? 1.0 : -1.0);
++    float top = side.x > 0.0 ? glass_corner_radii.y : glass_corner_radii.x;
++    float bottom = side.x > 0.0 ? glass_corner_radii.z : glass_corner_radii.w;
++    float radius = side.y > 0.0 ? bottom : top;
++
++    float2 from_corner = abs(from_center) - half_size + radius;
++    float2 outside = max(from_corner, float2(0.0, 0.0));
++    float length_outside = length(outside);
++    GlassEdge edge;
++    edge.dist = length_outside + min(max(from_corner.x, from_corner.y), 0.0) - radius;
++    if (length_outside > 0.001) {
++        edge.normal = side * outside / length_outside;
++    } else if (from_corner.x > from_corner.y) {
++        edge.normal = float2(side.x, 0.0);
++    } else {
++        edge.normal = float2(0.0, side.y);
++    }
++    return edge;
++}
++
++// What shows through the pane at a frame position.
++float4 glass_behind(float2 position) {
++    float4 sharp = glass_sample_copy(position);
++    float4 blurred = t_glass_blurred.SampleLevel(s_sprite, glass_scratch_uv(position / glass_downsample), 0.0);
++    return lerp(sharp, blurred, glass_blur_mix);
++}
++
++float4 glass_over(float4 below, float3 color, float alpha) {
++    return float4(color * alpha, alpha) + below * (1.0 - alpha);
++}
++
++float glass_erf(float value) {
++    float x = value * 1.1283792;
++    float xx = x * x;
++    float y = x + (0.24295 + (0.03395 + 0.0104 * xx) * xx) * (x * xx);
++    return y / sqrt(1.0 + y * y);
++}
++
++float4 glass_fragment(float4 position: SV_Position): SV_Target {
++    float4 frame = t_sprite.Load(int3(int2(position.xy), 0));
++    GlassEdge edge = glass_edge_at(position.xy);
++
++    float4 around = frame;
++    if (glass_shadow.a > 0.0) {
++        float shadow_distance = glass_edge_at(position.xy - float2(0.0, glass_shadow_offset)).dist;
++        float spread = max(glass_shadow_blur, 0.5) * 1.4142136;
++        float shadow_cover = 0.5 - 0.5 * glass_erf(clamp(shadow_distance / spread, -4.0, 4.0));
++        around = glass_over(frame, glass_shadow.rgb, glass_shadow.a * shadow_cover * glass_opacity);
++    }
++    float cover = saturate(0.5 - edge.dist) * glass_opacity;
++    if (cover <= 0.0) {
++        return around;
++    }
++
++    // A lens as thick as a quarter circle: flat inside, steeper and steeper toward the edge. Red
++    // bends a little less than blue.
++    float depth = saturate(1.0 + edge.dist / glass_lens);
++    float bend = glass_refraction * (1.0 - sqrt(max(1.0 - depth * depth, 0.0)));
++    float4 color = glass_behind(position.xy - edge.normal * bend);
++    if (bend > 0.5) {
++        color.r = glass_behind(position.xy - edge.normal * bend * 0.94).r;
++        color.b = glass_behind(position.xy - edge.normal * bend * 1.06).b;
++    }
++    float light = dot(color.rgb, GRAYSCALE_FACTORS);
++    color.rgb = clamp(lerp(float3(light, light, light), color.rgb, glass_saturation),
++                      float3(0.0, 0.0, 0.0), color.aaa);
++    color = glass_over(color, glass_tint.rgb, glass_tint.a);
++    // Where the window has nothing behind the pane, the desktop would show unblurred.
++    color += float4(glass_tint.rgb, 1.0) * glass_backing * (1.0 - color.a);
++
++    if (glass_rim_width > 0.0) {
++        // Lit from the top left, with the light that went through leaving at the bottom right.
++        float facing = dot(edge.normal, float2(-0.5547, -0.83205));
++        float rim_line = saturate(1.0 - abs(edge.dist + 0.5 * glass_rim_width) / glass_rim_width);
++        float lit = 0.3 + 0.7 * pow(abs(facing), 1.5) * (facing > 0.0 ? 1.0 : 0.6);
++        float glow = 0.12 * depth * depth * depth;
++        color = glass_over(color, glass_rim.rgb, glass_rim.a * saturate(rim_line * lit + glow));
++    }
++    return lerp(around, color, cover);
++}
+diff --git a/src/shaders.hlsl b/src/shaders.hlsl
+index bf37e1ade3762b4047b02c4a403938e36fc2d12e..11bdb07b8027f045768f0127bf74390a5612cad9 100644
+--- a/src/shaders.hlsl
++++ b/src/shaders.hlsl
+@@ -1380,3 +1380,6 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
+     color.a *= input.opacity * saturate(0.5 - distance);
+     return color;
+ }
++
++// Arke: panes of glass.
++#include "glass.hlsl"
+diff --git a/src/window.rs b/src/window.rs
+index 240e53874f1fb9b6f3a75aaa8ad0e3b9cc6a5bda..fa3987a3e9136031a1d015cca16f6bfa1b08dcbf 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -1226,8 +1226,24 @@ impl PlatformWindow for WindowsWindow {
+     }
+ 
+     fn set_background_appearance(&self, background_appearance: WindowBackgroundAppearance) {
+-        self.state.background_appearance.set(background_appearance);
++        // Arke: the two ways to ask for a backdrop are independent, so the one the window had is
++        // taken away when it changes to the other, or both would show.
++        let before = self.state.background_appearance.replace(background_appearance);
+         let hwnd = self.0.hwnd;
++        let from_dwm = |appearance| {
++            matches!(
++                appearance,
++                WindowBackgroundAppearance::MicaBackdrop
++                    | WindowBackgroundAppearance::MicaAltBackdrop
++                    | WindowBackgroundAppearance::AcrylicBackdrop
++            )
++        };
++        match (from_dwm(before), from_dwm(background_appearance)) {
++            // DWMSBT_NONE
++            (true, false) => dwm_set_window_composition_attribute(hwnd, 1),
++            (false, true) => set_window_composition_attribute(hwnd, None, 0),
++            _ => {}
++        }
+ 
+         // using Dwm APIs for Mica and MicaAlt backdrops.
+         // others follow the set_window_composition_attribute approach

@@ -18,7 +18,7 @@ use crate::window_place::{
     clear_of_open_windows, default_window_size, later_window_bounds, restored_bounds,
 };
 use crate::workspace::Workspace;
-use crate::{explorer, platform, session, settings, theme, update, workspace};
+use crate::{explorer, platform, session, settings, update, workspace};
 
 /// How long after a maximized window opened behind the others Windows may still activate it: it
 /// shows such a window later (`ShowWindowAsync(SW_MAXIMIZE)`), and maximizing always activates.
@@ -578,6 +578,8 @@ fn open_workspace_window(
     let window_bounds = start.bounds.unwrap_or_else(|| {
         WindowBounds::Windowed(Bounds::centered(None, default_window_size(cx), cx))
     });
+    let look = crate::settings::SettingsStore::global(cx);
+    let window_background = crate::workspace::window_backdrop(&look.read(cx).settings);
     let opened = cx.open_window(
         WindowOptions {
             window_bounds: Some(window_bounds),
@@ -595,11 +597,7 @@ fn open_workspace_window(
             window_min_size: Some(crate::window_place::min_window_size(start.display, cx)),
             // Windows 11: Mica shows through the frame (sidebar, top bar); the list is a layer on
             // top.
-            window_background: if theme::mica() {
-                gpui::WindowBackgroundAppearance::MicaBackdrop
-            } else {
-                gpui::WindowBackgroundAppearance::Opaque
-            },
+            window_background,
             ..Default::default()
         },
         move |window, cx| {

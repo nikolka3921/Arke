@@ -23,7 +23,7 @@ use crate::assets::Icon;
 use crate::build_info::{self, Channel};
 use crate::keynav::KeyStop as _;
 use crate::settings::Settings;
-use crate::theme;
+use crate::theme::{self, Floating as _};
 use crate::update::{self, Stopped, UpdateState};
 
 /// The key in [`SettingsPanel`]'s open parts for how to have updates install by themselves.
@@ -929,8 +929,7 @@ fn notice_card(
             .flex_col()
             .gap(theme::s_12())
             .rounded(theme::r_12())
-            .bg(theme::overlay())
-            .shadow(theme::elev_float())
+            .floating(theme::elev_float())
             .text_size(theme::fs_13())
             .child(
                 div()

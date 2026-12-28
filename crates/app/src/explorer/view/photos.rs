@@ -46,7 +46,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::click_away;
 use crate::media::{ItemPicture, MediaKey, icon_source_px};
-use crate::theme;
+use crate::theme::{self, Floating as _};
 
 /// The height of the wall's bands: the list's unit of scrolling, not anything drawn.
 fn band_h() -> Pixels {
@@ -705,8 +705,7 @@ impl Explorer {
             .flex_col()
             .gap(theme::s_8())
             .rounded(theme::r_12())
-            .bg(theme::overlay())
-            .shadow(theme::elev_3())
+            .floating(theme::elev_3())
             .children(rows);
         let flyout = div()
             .absolute()

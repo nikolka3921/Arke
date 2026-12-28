@@ -43,7 +43,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::global_search::{Found, GlobalSearch};
 use crate::keynav::step_around;
-use crate::theme::{self, UiFont as _};
+use crate::theme::{self, Floating as _, UiFont as _};
 use crate::workspace::TooltipBelowExt as _;
 
 actions!(
@@ -1516,8 +1516,7 @@ impl Explorer {
             .gap(theme::s_16())
             // No border: GPUI draws it over the children, through an open filter menu.
             .rounded(theme::r_12())
-            .bg(theme::overlay())
-            .shadow(theme::elev_3())
+            .floating(theme::elev_3())
             .ui_font()
             .occlude()
             // Clicks on the panel must not start a marquee in the list below or move focus.

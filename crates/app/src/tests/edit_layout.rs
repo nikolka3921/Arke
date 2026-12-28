@@ -90,6 +90,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<Workspace>, Entity<Explorer>, &mut V
         (0..3).map(|i| file(&format!("f{i}.txt"), 1)).collect(),
     );
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), HERE);
+    use_glass(cx, false);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(HERE));
     cx.simulate_resize(size(px(1600.), px(900.)));
@@ -482,6 +483,7 @@ fn a_dragged_button_does_not_scroll_the_files_under_it(cx: &mut TestAppContext) 
     let files = (0..80).map(|i| file(&format!("f{i:02}.txt"), 1)).collect();
     fs.insert_dir(HERE, files);
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), HERE);
+    use_glass(cx, false);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(HERE));
     cx.simulate_resize(size(px(1600.), px(900.)));

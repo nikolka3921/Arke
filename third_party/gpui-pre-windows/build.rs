@@ -26,6 +26,11 @@ mod shader_compilation {
         let out_dir = std::env::var("OUT_DIR").unwrap();
 
         println!("cargo:rerun-if-changed={}", shader_path.display());
+        // Arke: included by it.
+        println!(
+            "cargo:rerun-if-changed={}",
+            shader_path.with_file_name("glass.hlsl").display()
+        );
 
         // Check if fxc.exe is available
         let fxc_path = find_fxc_compiler();
@@ -40,6 +45,11 @@ mod shader_compilation {
             "monochrome_sprite",
             "subpixel_sprite",
             "polychrome_sprite",
+            // Arke: the passes of a pane of glass.
+            "glass",
+            "glass_downsample",
+            "glass_blur_x",
+            "glass_blur_y",
         ];
 
         let rust_binding_path = format!("{}/shaders_bytes.rs", out_dir);

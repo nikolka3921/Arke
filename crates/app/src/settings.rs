@@ -1207,6 +1207,14 @@ pub(crate) struct Settings {
     pub(crate) tint: Tint,
     /// Stored as `mica` plus `backdrop: "acrylic"` for Acrylic, see [`downgrade_material`].
     pub(crate) material: Material,
+    /// Menus, dialogs, toasts and the sidebar are glass, which shows what is behind them.
+    pub(crate) glass: bool,
+    /// How much of what is behind the window glass lets through, in percent.
+    pub(crate) glass_transparency: u8,
+    /// How strongly glass blurs what is behind it, in percent.
+    pub(crate) glass_blur: u8,
+    /// How strongly glass bends what is behind its edge, in percent.
+    pub(crate) glass_distortion: u8,
     /// UI font name; empty means default.
     pub(crate) font: String,
     /// The weight of ordinary text (400 is regular), one the font has.
@@ -1561,6 +1569,10 @@ impl Default for Settings {
             nav_sidebar_top: Vec::new(),
             nav_pane_bar: Vec::new(),
             layout_tip_seen: false,
+            glass: true,
+            glass_transparency: 65,
+            glass_blur: 50,
+            glass_distortion: 50,
             font: String::new(),
             font_weight: 400,
             text_size: None,

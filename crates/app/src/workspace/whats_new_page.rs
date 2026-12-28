@@ -45,7 +45,7 @@ use crate::assets::Icon;
 use crate::build_info;
 use crate::keynav::KeyStop as _;
 use crate::settings::SettingsStore;
-use crate::theme;
+use crate::theme::{self, Floating as _};
 use crate::update::{self, UpdateState};
 use crate::whats_new::{self, Block, ByArea, Group, Highlight, Release, Startup};
 
@@ -1784,8 +1784,7 @@ impl Workspace {
                 .flex_col()
                 .gap(theme::s_12())
                 .rounded(theme::r_12())
-                .bg(theme::overlay())
-                .shadow(theme::elev_float())
+                .floating(theme::elev_float())
                 .text_size(theme::fs_13())
                 .child(
                     div()
