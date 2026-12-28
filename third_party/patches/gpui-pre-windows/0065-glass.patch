@@ -241,10 +241,10 @@ index 160e51958b767e96ca293d912933b394ae331c7f..7d65e41f2681e23a363db2904501f715
              D3D11CreateDevice(
 diff --git a/src/directx_renderer/glass.rs b/src/directx_renderer/glass.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..3beadca6d5a1e17bbe1e48e9603cb06247ff3f7d
+index 0000000000000000000000000000000000000000..182a11a7c1e9d0722e31bd91fb61e45f5a3426ef
 --- /dev/null
 +++ b/src/directx_renderer/glass.rs
-@@ -0,0 +1,370 @@
+@@ -0,0 +1,381 @@
 +//! Arke: draws panes of glass (`gpui::Glass`), each in up to four passes: the part of the frame it
 +//! shows is copied, shrunk, blurred across and down, and drawn back over the frame (`glass.hlsl`).
 +
@@ -323,7 +323,7 @@ index 0000000000000000000000000000000000000000..3beadca6d5a1e17bbe1e48e9603cb062
 +        Ok(())
 +    }
 +
-+    /// Draws one pane over `render_target`. Leaves `frame_target` bound; the caller sets the
++    /// Draws one pane over `render_target`. Leaves `frame_target` and `depth` bound; the caller sets the
 +    /// viewport again.
 +    pub(super) fn draw(
 +        &self,
@@ -387,7 +387,9 @@ index 0000000000000000000000000000000000000000..3beadca6d5a1e17bbe1e48e9603cb062
 +        }
 +
 +        unsafe {
-+            device_context.OMSetRenderTargets(Some(slice::from_ref(frame_target)), depth);
++            // Without the depth buffer: only what is under the pane has been drawn so far, and at
++            // the depth of the pass, 0, no pixel would pass the test.
++            device_context.OMSetRenderTargets(Some(slice::from_ref(frame_target)), None);
 +            device_context.RSSetViewports(Some(slice::from_ref(&frame_viewport)));
 +        }
 +        draw_pass(
@@ -396,6 +398,7 @@ index 0000000000000000000000000000000000000000..3beadca6d5a1e17bbe1e48e9603cb062
 +            &textures.copy_view,
 +            &first.view,
 +        );
++        unsafe { device_context.OMSetRenderTargets(Some(slice::from_ref(frame_target)), depth) };
 +        Ok(())
 +    }
 +}
@@ -496,7 +499,11 @@ index 0000000000000000000000000000000000000000..3beadca6d5a1e17bbe1e48e9603cb062
 +            return Ok(None);
 +        };
 +        let context = unsafe { device.GetImmediateContext() }?;
-+        let (frame, _) = create_texture(&device, SIZE, D3D11_BIND_RENDER_TARGET.0)?;
++        let (frame, _) = create_texture(
++            &device,
++            SIZE,
++            D3D11_BIND_SHADER_RESOURCE.0 | D3D11_BIND_RENDER_TARGET.0,
++        )?;
 +        let mut target = None;
 +        unsafe { device.CreateRenderTargetView(&frame, None, Some(&mut target)) }?;
 +        let view = target.clone().context("no render target view")?;
@@ -513,6 +520,10 @@ index 0000000000000000000000000000000000000000..3beadca6d5a1e17bbe1e48e9603cb062
 +        }
 +        set_rasterizer_state(&device, &context)?;
 +        let viewport = set_viewport(&context, 64.0, 64.0);
++        // As in a frame with opaque rectangles, whose depth buffer starts at 0.
++        let (_, depth) = create_depth_stencil_texture_and_view(&device, SIZE.width, SIZE.height)?;
++        let depth = depth.context("no depth stencil view")?;
++        unsafe { context.ClearDepthStencilView(&depth, D3D11_CLEAR_DEPTH.0, 0.0, 0) };
 +        let globals = DirectXGlobalElements::new(&device)?;
 +
 +        let bounds = Bounds {
@@ -538,7 +549,7 @@ index 0000000000000000000000000000000000000000..3beadca6d5a1e17bbe1e48e9603cb062
 +            &context,
 +            &frame,
 +            &target,
-+            None,
++            Some(&depth),
 +            viewport,
 +            &globals.sampler,
 +            &plan,
